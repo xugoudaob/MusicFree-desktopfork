@@ -7,10 +7,6 @@ import { Toggle } from '@renderer/mainWindow/components/ui/Toggle';
 import { useConfigValue } from '@renderer/common/hooks/useConfigValue';
 import appConfig from '@infra/appConfig/renderer';
 import shortCutRenderer from '@infra/shortCut/renderer';
-import {
-    domKeyToElectronKey,
-    toElectronAcceleratorParts,
-} from '@infra/shortCut/common/accelerator';
 import type {
     ShortCutAction,
     IShortCutBinding,
@@ -49,17 +45,16 @@ const ACTIONS: ShortCutAction[] = [
     'toggle-minimode',
 ];
 
+const IS_MAC = window.globalContext.platform === 'darwin';
+
 const KEY_DISPLAY_MAP: Record<string, string> = {
-    CmdOrCtrl: 'Ctrl',
+    // macOS 上 CmdOrCtrl 对应 Cmd，Alt 键名为 Option
+    CmdOrCtrl: IS_MAC ? 'Cmd' : 'Ctrl',
     Control: 'Ctrl',
-    Meta: 'Win',
+    Meta: IS_MAC ? 'Cmd' : 'Win',
+    Alt: IS_MAC ? 'Option' : 'Alt',
     ' ': 'Space',
-    // 方向键/空格：新配置存 Electron 键名，历史配置存 DOM 键名，两种都认
-    Up: '↑',
-    Down: '↓',
-    Left: '←',
-    Right: '→',
-    Space: 'Space',
+    '+': 'Plus',
     ArrowUp: '↑',
     ArrowDown: '↓',
     ArrowLeft: '←',
@@ -71,12 +66,8 @@ const KEY_DISPLAY_MAP: Record<string, string> = {
     Tab: 'Tab',
 };
 
-function formatKeyDisplay(accelerator: string): string {
-    if (!accelerator) return '';
-    return accelerator
-        .split('+')
-        .map((k) => KEY_DISPLAY_MAP[k] ?? k)
-        .join(' + ');
+function formatKeyDisplay(keys?: string[] | null): string {
+    return (keys ?? []).map((k) => KEY_DISPLAY_MAP[k] ?? k).join(' + ');
 }
 
 /**
@@ -112,8 +103,8 @@ export function ShortcutSection() {
             return {
                 action,
                 label: t(ACTION_LABEL_KEYS[action]),
-                local: formatKeyDisplay(binding?.local?.join('+') ?? ''),
-                global: formatKeyDisplay(binding?.global?.join('+') ?? ''),
+                local: formatKeyDisplay(binding?.local),
+                global: formatKeyDisplay(binding?.global),
             };
         });
     }, [shortcutsMap]);
@@ -137,8 +128,7 @@ export function ShortcutSection() {
             if (event.shiftKey) keys.push('Shift');
 
             const key = event.key;
-            // 存 Electron 认得的键名（ArrowUp→Up、' '→Space）
-            const normalized = domKeyToElectronKey(key);
+            const normalized = key.length === 1 ? key.toUpperCase() : key;
             if (!['Control', 'Meta', 'Alt', 'Shift'].includes(normalized)) {
                 keys.push(normalized);
             }
@@ -158,7 +148,7 @@ export function ShortcutSection() {
                 if (action === capture.action) continue;
                 const binding = newMap[action];
                 const existing = binding?.[capture.scope];
-                if (existing && toElectronAcceleratorParts(existing).join('+') === newAccelerator) {
+                if (existing && existing.join('+') === newAccelerator) {
                     newMap[action] = { ...binding, [capture.scope]: null };
                 }
             }

@@ -32,7 +32,6 @@
     box-shadow: var(--shadow-xl);
 
     user-select: none;
-    -webkit-app-region: drag; /* 整个窗口可拖拽 */
 
     // ── 封面 ──
 
@@ -51,7 +50,6 @@
         box-shadow: var(--shadow-sm);
         overflow: hidden;
         cursor: pointer;
-        -webkit-app-region: no-drag;
     }
 
     &__artwork-img {
@@ -152,7 +150,6 @@
         justify-content: center;
         color: var(--color-text-secondary);
         cursor: pointer;
-        -webkit-app-region: no-drag;
         transition:
             color var(--duration-fast) var(--ease-standard),
             background-color var(--duration-fast) var(--ease-standard);
@@ -199,7 +196,6 @@
         justify-content: center;
         color: var(--color-text-secondary);
         cursor: pointer;
-        -webkit-app-region: no-drag;
         transition:
             color var(--duration-fast) var(--ease-standard),
             background-color var(--duration-fast) var(--ease-standard);

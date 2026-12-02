@@ -20,15 +20,8 @@ export interface IParsedLrcItem {
 
 export default class LyricParser {
     public hasTranslation = false;
-
-    private _musicItem?: IMusic.IMusicItem;
-
     private meta: LyricMeta;
     private lrcItems: Array<IParsedLrcItem>;
-
-    get musicItem() {
-        return this._musicItem;
-    }
 
     constructor(raw: string, options?: IOptions) {
         // init
@@ -61,6 +54,12 @@ export default class LyricParser {
                 }
             }
         }
+    }
+
+    private _musicItem?: IMusic.IMusicItem;
+
+    get musicItem() {
+        return this._musicItem;
     }
 
     /** Binary search: find the last lrcItem where time <= position, O(log n) */
@@ -121,6 +120,7 @@ export default class LyricParser {
         }
         return result;
     }
+
     /** x s => [xx:xx.xx] */
     private timeToLrctime(sec: number) {
         const min = Math.floor(sec / 60);

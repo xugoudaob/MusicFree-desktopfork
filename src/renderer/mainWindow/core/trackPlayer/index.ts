@@ -4,13 +4,13 @@
  * 协调 AudioController、PlayQueue、LyricManager 三大子模块，
  * 通过 jotai atoms 驱动 UI，通过 AppSync 同步状态到辅助窗口和主进程。
  */
-import type { IMusicItemSlim } from '@appTypes/infra/musicSheet';
+import type { IMusicItemSlim } from '@appTypes/infra/playlist';
 import { PlayerState, RepeatMode, QUALITY_KEYS } from '@common/constant';
 import { isSameMedia } from '@common/mediaKey';
 import musicItemToSlim from '@common/musicItemToSlim';
 import delay from '@common/delay';
 import throttle from '@common/throttle';
-import musicSheet from '@infra/musicSheet/renderer';
+import playlistManager from '@infra/playlist/renderer';
 import pluginManager from '@infra/pluginManager/renderer';
 import appConfig from '@infra/appConfig/renderer';
 import downloadManager from '@infra/downloadManager/renderer';
@@ -22,7 +22,7 @@ import { REPEAT_MODE_MAP } from '@renderer/common/repeatModeMap';
 import { type IAudioController, createAudioController } from './audioController';
 import PlayQueue from './playQueue';
 import LyricManager from './lyricManager';
-import type { IPlayOptions, IResolveSourceOptions } from './types';
+import type { ICurrentLyric, IPlayOptions, IResolveSourceOptions } from './types';
 import {
     store,
     currentMusicAtom,
@@ -37,6 +37,14 @@ import {
 
 // ─── AppSync 桥接 ───
 
+/** 当前句之后的一句；尚未到第一句时返回第一句 */
+function getNextLrc(lyric: ICurrentLyric | null) {
+    const items = lyric?.parser?.getLyricItems();
+    if (!items) return null;
+    const current = lyric?.currentLrc;
+    return (current ? items[current.index + 1] : items[0]) ?? null;
+}
+
 /**
  * 订阅 store → appSync 桥接。
  * 注意：这些 subscriptions 故意不清理——主窗口生命周期 === 应用生命周期，
@@ -46,7 +54,7 @@ function setupAppSyncBridge(): void {
     // 计算当前歌曲是否已收藏
     const getIsFavorite = () => {
         const music = store.get(currentMusicAtom);
-        return music ? musicSheet.isFavoriteMusic(music) : false;
+        return music ? playlistManager.isFavoriteMusic(music) : false;
     };
 
     store.sub(currentMusicAtom, () => {
@@ -63,11 +71,14 @@ function setupAppSyncBridge(): void {
     });
     store.sub(currentLyricAtom, () => {
         const lyric = store.get(currentLyricAtom);
-        appSync.syncAppState({ currentLrc: lyric?.currentLrc ?? null });
+        appSync.syncAppState({
+            currentLrc: lyric?.currentLrc ?? null,
+            nextLrc: getNextLrc(lyric),
+        });
     });
 
     // 收藏状态变化时同步
-    musicSheet.subscribeFavoriteChange(() => {
+    playlistManager.subscribeFavoriteChange(() => {
         appSync.syncAppState({ isFavorite: getIsFavorite() });
     });
 
@@ -89,6 +100,7 @@ function setupAppSyncBridge(): void {
         repeatMode: store.get(repeatModeAtom),
         progress: store.get(progressAtom),
         currentLrc: store.get(currentLyricAtom)?.currentLrc ?? null,
+        nextLrc: getNextLrc(store.get(currentLyricAtom)),
         isFavorite: getIsFavorite(),
     });
 
@@ -111,6 +123,13 @@ class TrackPlayer {
     // 进度持久化节流
     private lastProgressWriteTime = 0;
     private readonly PROGRESS_WRITE_INTERVAL = 10_000; // 10s
+
+    /** 每次开始加载歌曲或清空播放时自增；异步结果（含失败）只在序号未变时生效 */
+    private loadSeq = 0;
+    /** 进行中的 playIndex 加载序号，0 表示没有 */
+    private loadingSeq = 0;
+    /** 每次切换音质自增；只有最后一次选择生效 */
+    private qualitySeq = 0;
 
     // 连续播放错误计数
     private consecutiveErrors = 0;
@@ -138,21 +157,12 @@ class TrackPlayer {
         const repeatMode = syncKV.get('player.repeatMode') ?? RepeatMode.Queue;
         const savedMusic = syncKV.get('player.currentMusic');
         const savedProgress = syncKV.get('player.currentProgress') ?? 0;
-        // 音质：优先用设置里的「默认音质」，无有效设置才回落「上次实际播放的音质」。
-        // (#445)此前只读 player.currentQuality，playMusic.defaultQuality 从未被读取 ⇒ 设置无效
-        const configuredQuality = appConfig.getConfigByKey('playMusic.defaultQuality');
-        const savedQuality = syncKV.get('player.currentQuality') ?? 'standard';
-        const initialQuality = QUALITY_KEYS.includes(configuredQuality as any)
-            ? (configuredQuality as IMusic.IQualityKey)
-            : savedQuality;
-        const validQuality: IMusic.IQualityKey = QUALITY_KEYS.includes(initialQuality as any)
-            ? (initialQuality as IMusic.IQualityKey)
-            : 'standard';
+        const defaultQuality = this.getDefaultQuality();
 
         store.set(volumeAtom, volume);
         store.set(speedAtom, speed);
         store.set(repeatModeAtom, repeatMode);
-        store.set(qualityAtom, validQuality);
+        store.set(qualityAtom, defaultQuality);
 
         this.audioController.setVolume(volume);
         this.audioController.setSpeed(speed);
@@ -168,14 +178,18 @@ class TrackPlayer {
         // 4. 恢复当前歌曲
         if (savedMusic) {
             store.set(currentMusicAtom, musicItemToSlim(savedMusic));
+            this.audioController.setMetadata(savedMusic);
 
             // 获取完整数据并加载音源（不自动播放）
-            const fullItem = await musicSheet.getRawMusicItem(savedMusic.platform, savedMusic.id);
+            const fullItem = await playlistManager.getRawMusicItem(
+                savedMusic.platform,
+                savedMusic.id,
+            );
             const musicItem = fullItem ?? savedMusic;
 
             try {
                 // 优先使用已下载的本地文件，否则调用插件获取
-                const result = await this.resolveSource(musicItem, validQuality);
+                const result = await this.resolveSource(musicItem, defaultQuality);
 
                 if (result?.url && this.isCurrentMusic(savedMusic)) {
                     this.audioController.setTrackSource(result, musicItem);
@@ -257,8 +271,12 @@ class TrackPlayer {
 
         const targetSlim = queue[index];
 
-        // 相同歌曲处理
-        if (this.playQueue.getCurrentIndex() === index && this.isCurrentMusic(targetSlim)) {
+        // 相同歌曲且音源可用（或正在加载）时原地重播；无音源或音源已失效时走下方重新加载
+        if (
+            this.playQueue.getCurrentIndex() === index &&
+            this.isCurrentMusic(targetSlim) &&
+            (this.audioController.hasSource || this.loadingSeq !== 0)
+        ) {
             if (options.restartOnSameMedia) this.audioController.seekTo(0);
             this.audioController.play();
             return;
@@ -266,31 +284,38 @@ class TrackPlayer {
 
         // 切歌
         this.playQueue.setCurrentIndex(index);
-        store.set(currentMusicAtom, targetSlim);
+        this.setCurrentMusic(targetSlim);
+
         store.set(playerStateAtom, PlayerState.Buffering);
-        this.audioController.prepareTrack(targetSlim);
+        this.audioController.prepareTrack();
         this.resetProgress();
 
+        const seq = ++this.loadSeq;
+        this.loadingSeq = seq;
         try {
             // 从 SQLite 获取完整数据（一首，一次 IPC）
-            const fullItem = await musicSheet.getRawMusicItem(targetSlim.platform, targetSlim.id);
-            const musicItem: IMusic.IMusicItem = fullItem ?? (targetSlim as IMusic.IMusicItem);
+            const fullItem = await playlistManager.getRawMusicItem(
+                targetSlim.platform,
+                targetSlim.id,
+            );
+            const knownItem =
+                options.musicItem && isSameMedia(options.musicItem, targetSlim)
+                    ? options.musicItem
+                    : null;
+            const musicItem: IMusic.IMusicItem =
+                fullItem ?? knownItem ?? (targetSlim as IMusic.IMusicItem);
 
             // 获取音源：优先使用已下载的本地文件
-            const quality = store.get(qualityAtom);
+            const quality = this.getDefaultQuality();
             const result = await this.resolveSource(musicItem, quality);
 
+            if (seq !== this.loadSeq) return; // 已切歌或重新加载
             if (!result?.url) throw new Error('No media source');
-            if (!this.isCurrentMusic(targetSlim)) return; // 切歌了
 
             // 播放
             store.set(qualityAtom, result.quality ?? quality);
             this.audioController.setTrackSource(result, musicItem);
             this.audioController.play();
-            this.consecutiveErrors = 0; // 播放成功，重置错误计数
-
-            this.setCurrentMusic(musicItem);
-            syncKV.set('player.currentQuality', result.quality!);
 
             // 记录到最近播放（异步，不阻塞播放）
             addToRecentlyPlayed(musicItem).catch(() => {});
@@ -315,19 +340,23 @@ class TrackPlayer {
                 })
                 .catch(() => {});
         } catch (e) {
+            if (seq !== this.loadSeq) return;
             this.audioController.reset();
             await this.handlePlayError(targetSlim, e);
+        } finally {
+            if (this.loadingSeq === seq) this.loadingSeq = 0;
         }
     }
 
     /** 播放单首歌曲（如不在队列则追加到队尾） */
     async playMusic(item: IMusic.IMusicItem): Promise<void> {
+        const options = { restartOnSameMedia: true, musicItem: item };
         const queueIndex = this.playQueue.findIndex(item);
         if (queueIndex !== -1) {
-            await this.playIndex(queueIndex);
+            await this.playIndex(queueIndex, options);
         } else {
             this.playQueue.append([item]);
-            await this.playIndex(this.playQueue.queue.length - 1);
+            await this.playIndex(this.playQueue.queue.length - 1, options);
         }
     }
 
@@ -335,18 +364,18 @@ class TrackPlayer {
      * 替换队列并播放。统一接口，不区分本地/远程歌单。
      * @param list       歌曲列表（IMusicItem 或 IMusicItemSlim）
      * @param options.startItem    起始播放歌曲
-     * @param options.fromSheetId  可选性能优化提示：若来自某本地歌单，主进程用 INSERT...SELECT
+     * @param options.fromPlaylistId  可选性能优化提示：若来自某本地歌单，主进程用 INSERT...SELECT
      */
     async playMusicWithReplaceQueue(
         list: (IMusic.IMusicItem | IMusicItemSlim)[],
-        options?: { startItem?: IMedia.IMediaBase; fromSheetId?: string },
+        options?: { startItem?: IMedia.IMediaBase; fromPlaylistId?: string },
     ): Promise<void> {
         const startItem = options?.startItem;
         const startIndex = startItem ? list.findIndex((it) => isSameMedia(it, startItem)) : 0;
 
         this.playQueue.setQueue(list, {
             playIndex: Math.max(startIndex, 0),
-            fromSheetId: options?.fromSheetId,
+            fromPlaylistId: options?.fromPlaylistId,
         });
         await this.playIndex(Math.max(startIndex, 0));
     }
@@ -369,9 +398,9 @@ class TrackPlayer {
         await this.playIndex(this.playQueue.getPrevIndex());
     }
 
-    /** 下一首播放：将歌曲插入当前播放曲目之后 */
-    addNext(items: (IMusic.IMusicItem | IMusicItemSlim)[]): void {
-        this.playQueue.addNext(items);
+    /** 下一首播放：将歌曲插入当前播放曲目之后；返回是否插入了歌曲 */
+    addNext(items: (IMusic.IMusicItem | IMusicItemSlim)[]): boolean {
+        return this.playQueue.addNext(items);
     }
 
     /** 从队列中移除歌曲。若移除了当前正在播放的曲目，自动切到下一首或清空 */
@@ -446,42 +475,49 @@ class TrackPlayer {
         this.audioController.setSpeed(speed);
     }
 
-    async setQuality(quality: IMusic.IQualityKey): Promise<boolean> {
+    /** 切换当前歌曲的音质；返回是否切到了所选音质，被切歌或更晚的选择取代时返回 null */
+    async setQuality(quality: IMusic.IQualityKey): Promise<boolean | null> {
         const current = this.playQueue.getCurrentMusic();
         const prevQuality = store.get(qualityAtom);
         if (!current || quality === prevQuality) return true;
 
-        const currentTime = store.get(progressAtom).currentTime;
-        const wasPlaying = this.audioController.playerState === PlayerState.Playing;
+        const seq = this.loadSeq;
+        const qSeq = ++this.qualitySeq;
+        const superseded = () => seq !== this.loadSeq || qSeq !== this.qualitySeq;
 
         try {
             store.set(playerStateAtom, PlayerState.Buffering);
 
-            const fullItem = await musicSheet.getRawMusicItem(current.platform, current.id);
+            const fullItem = await playlistManager.getRawMusicItem(current.platform, current.id);
             const musicItem = fullItem ?? (current as IMusic.IMusicItem);
 
             // 切换音质：仅在音质匹配时使用本地文件
             const result = await this.resolveSource(musicItem, quality, {
                 requireQualityMatch: true,
             });
+            if (superseded()) return null;
 
-            if (result?.url && this.isCurrentMusic(current)) {
+            if (result?.url) {
+                // 换源前读取：等待期间用户可能暂停、拖动进度，降级下载中的指令也在此读出
+                const position = this.audioController.position;
+                const shouldPlay = this.audioController.isPlayRequested;
                 this.audioController.setTrackSource(result, musicItem);
-                this.audioController.seekTo(currentTime);
-                if (wasPlaying) this.audioController.play();
+                this.audioController.seekTo(position);
+                if (shouldPlay) this.audioController.play();
+                else store.set(playerStateAtom, this.audioController.playerState);
                 store.set(qualityAtom, result.quality!);
-                syncKV.set('player.currentQuality', result.quality!);
                 return result.quality === quality;
             } else {
-                // 切歌了或无结果，恢复原状态
+                // 无结果，恢复原状态
                 store.set(qualityAtom, prevQuality);
-                store.set(playerStateAtom, wasPlaying ? PlayerState.Playing : PlayerState.Paused);
+                store.set(playerStateAtom, this.audioController.playerState);
                 return false;
             }
         } catch {
+            if (superseded()) return null;
             // 切换失败，恢复原音质标记
             store.set(qualityAtom, prevQuality);
-            store.set(playerStateAtom, wasPlaying ? PlayerState.Playing : PlayerState.Paused);
+            store.set(playerStateAtom, this.audioController.playerState);
             return false;
         }
     }
@@ -530,7 +566,10 @@ class TrackPlayer {
     private bindAudioEvents(): void {
         this.audioController.on('stateChange', (state) => {
             store.set(playerStateAtom, state);
-            if (state === PlayerState.Paused) {
+            // 真正开始播放才算成功：音源报错是异步到达的，设置音源时清零会让计数永远到不了上限
+            if (state === PlayerState.Playing) {
+                this.consecutiveErrors = 0;
+            } else if (state === PlayerState.Paused) {
                 syncKV.set('player.currentProgress', store.get(progressAtom).currentTime);
             }
         });
@@ -611,25 +650,19 @@ class TrackPlayer {
         appSync.onCommand('like/dislike', () => {
             const music = store.get(currentMusicAtom);
             if (!music) return;
-            if (musicSheet.isFavoriteMusic(music)) {
-                musicSheet.removeMusicFromFavorite(music);
+            if (playlistManager.isFavoriteMusic(music)) {
+                playlistManager.removeMusicFromFavorite(music);
             } else {
-                musicSheet.addMusicToFavorite(music);
+                playlistManager.addMusicToFavorite(music);
             }
         });
     }
 
     private bindMediaSession(): void {
-        navigator.mediaSession.setActionHandler('play', () => this.resume());
-        navigator.mediaSession.setActionHandler('pause', () => this.pause());
-        navigator.mediaSession.setActionHandler('stop', () => this.pause());
-        navigator.mediaSession.setActionHandler('seekto', (details) => {
-            if (details.seekTime != null) {
-                this.seekTo(details.seekTime);
-            }
-        });
         navigator.mediaSession.setActionHandler('nexttrack', () => this.skipToNext());
         navigator.mediaSession.setActionHandler('previoustrack', () => this.skipToPrev());
+        navigator.mediaSession.setActionHandler('play', () => this.resume());
+        navigator.mediaSession.setActionHandler('pause', () => this.pause());
     }
 
     // ─── 错误处理 ───
@@ -638,10 +671,7 @@ class TrackPlayer {
         this.resetProgress();
         this.consecutiveErrors++;
 
-        // 播放出错时把内存里的音质降到 standard，避免因高音质源不可用导致连续失败。
-        // 不写回持久存储：写回会把「上次实际播放的音质」覆盖成 standard，
-        // 用户设定的默认音质也会被它顶掉（默认音质的读取见 setup()）。
-        store.set(qualityAtom, 'standard');
+        store.set(qualityAtom, this.getDefaultQuality());
 
         const behavior = appConfig.getConfigByKey('playMusic.playError') ?? 'skip';
 
@@ -650,9 +680,10 @@ class TrackPlayer {
             this.playQueue.queue.length > 1 &&
             this.consecutiveErrors < this.MAX_CONSECUTIVE_ERRORS
         ) {
-            // 主路径：跳到下一首
+            // 主路径：跳到下一首（等待期间用户已切歌或重试则不跳）
+            const seq = this.loadSeq;
             await delay(500);
-            if (musicItem && this.isCurrentMusic(musicItem)) {
+            if (seq === this.loadSeq && musicItem && this.isCurrentMusic(musicItem)) {
                 await this.skipToNext();
             }
         } else if (this.consecutiveErrors >= this.MAX_CONSECUTIVE_ERRORS) {
@@ -693,18 +724,20 @@ class TrackPlayer {
         if (!target) return;
 
         store.set(playerStateAtom, PlayerState.Buffering);
+        const seq = this.loadSeq;
         try {
-            const fullItem = await musicSheet.getRawMusicItem(target.platform, target.id);
+            const fullItem = await playlistManager.getRawMusicItem(target.platform, target.id);
             const musicItem = fullItem ?? (target as IMusic.IMusicItem);
             const result = await this.resolveSource(musicItem, store.get(qualityAtom));
 
+            if (seq !== this.loadSeq) return; // 续播期间被切歌，放弃
             if (!result?.url) throw new Error('No media source');
-            if (!this.isCurrentMusic(target)) return; // 续播期间被切歌，放弃
 
             this.audioController.setTrackSource(result, musicItem);
             this.audioController.seekTo(seekTime);
             this.audioController.play();
         } catch (e) {
+            if (seq !== this.loadSeq) return;
             await this.handlePlayError(target, e);
         }
     }
@@ -720,6 +753,7 @@ class TrackPlayer {
             this.lastTruncationTime = 0;
         }
         store.set(currentMusicAtom, musicItemToSlim(musicItem));
+        this.audioController.setMetadata(musicItem);
         syncKV.set('player.currentMusic', musicItem);
         if (fetchLyric) {
             this.lyricManager.fetchLyric(musicItem);
@@ -728,6 +762,8 @@ class TrackPlayer {
 
     /** 清空播放状态（空队列等场景） */
     private clearPlayback(): void {
+        this.loadSeq++;
+        this.loadingSeq = 0;
         this.audioController.reset();
         this.lyricManager.reset();
         store.set(currentMusicAtom, null);
@@ -773,6 +809,11 @@ class TrackPlayer {
             url: fsUtil.addFileScheme(downloaded.path),
             quality: downloaded.quality,
         };
+    }
+
+    /** 新歌曲请求的音质：用户设置的默认播放音质（播放条切换音质时也会写入该设置） */
+    private getDefaultQuality(): IMusic.IQualityKey {
+        return appConfig.getConfigByKey('playMusic.defaultQuality') ?? 'standard';
     }
 
     /** 获取音质回退策略，'skip' 降级为 'lower' */

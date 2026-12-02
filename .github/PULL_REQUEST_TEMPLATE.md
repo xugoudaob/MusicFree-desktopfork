@@ -4,10 +4,12 @@
 
 > [!IMPORTANT]
 > 每个 PR 必须关联一个已被标记 `accepted` 的 Issue，并在下方用 `Closes #编号` 引用，否则会被自动关闭。
-> (Every PR must be linked to an issue marked `accepted`, referenced below with `Closes #<number>`, otherwise it will be closed automatically.)
+> (Every PR must be linked to an issue marked `accepted`, referenced below with `Closes #<number>`, otherwise it will be
+> closed automatically.)
 >
 > 如果还没有对应的 Issue，请先提交 Issue 并等待其被标记 `accepted` 再发起 PR。
-> (If there is no matching issue yet, please open one first and wait for it to be marked `accepted` before submitting a PR.)
+> (If there is no matching issue yet, please open one first and wait for it to be marked `accepted` before submitting a
+> PR.)
 
 ## 关联的 Issue (Linked Issue)
 
@@ -27,6 +29,6 @@ Closes #
 
 ## 截屏 (Screenshot)
 
-| 改动前 (Before)                        | 改动后 (After)                         |
-| -------------------------------------- | -------------------------------------- |
+| 改动前 (Before)                    | 改动后 (After)                     |
+|---------------------------------|---------------------------------|
 | 在这里粘贴图片 (Paste screenshot here) | 在这里粘贴图片 (Paste screenshot here) |

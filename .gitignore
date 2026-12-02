@@ -106,3 +106,5 @@ out/
 
 /AGENT.md
 /CLAUDE.md
+*.zip
+*.deb

@@ -34,4 +34,5 @@ function AnimationPlayer({
 }
 ```
 
-The `typeof window !== 'undefined'` check prevents bundling this module for SSR, optimizing server bundle size and build speed.
+The `typeof window !== 'undefined'` check prevents bundling this module for SSR, optimizing server bundle size and build
+speed.

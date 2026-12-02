@@ -7,7 +7,8 @@ tags: rendering, transitions, useTransition, loading, state
 
 ## Use useTransition Over Manual Loading States
 
-Use `useTransition` instead of manual `useState` for loading states. This provides built-in `isPending` state and automatically manages transitions.
+Use `useTransition` instead of manual `useState` for loading states. This provides built-in `isPending` state and
+automatically manages transitions.
 
 **Incorrect (manual loading state):**
 

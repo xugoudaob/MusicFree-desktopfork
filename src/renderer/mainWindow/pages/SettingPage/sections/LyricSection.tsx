@@ -24,7 +24,7 @@ const FONT_SIZE_MAX = 80;
 /**
  * 歌词设置
  *
- * 配置项：enableDesktopLyric、alwaysOnTop、lockLyric、
+ * 配置项：enableDesktopLyric、alwaysOnTop、lockLyric、showTranslation、doubleLine、
  *         fontData、fontColor、strokeColor、fontSize
  */
 export function LyricSection() {
@@ -32,6 +32,8 @@ export function LyricSection() {
     const [enableDesktopLyric, setEnableDesktopLyric] = useConfigValue('lyric.enableDesktopLyric');
     const [alwaysOnTop, setAlwaysOnTop] = useConfigValue('lyric.alwaysOnTop');
     const [lockLyric, setLockLyric] = useConfigValue('lyric.lockLyric');
+    const [showTranslation, setShowTranslation] = useConfigValue('lyric.showTranslation');
+    const [doubleLine, setDoubleLine] = useConfigValue('lyric.doubleLine');
     const [fontData, setFontData] = useConfigValue('lyric.fontData');
     const [fontColor, setFontColor] = useConfigValue('lyric.fontColor');
     const [strokeColor, setStrokeColor] = useConfigValue('lyric.strokeColor');
@@ -157,6 +159,16 @@ export function LyricSection() {
                 control={<Toggle checked={lockLyric ?? false} onChange={setLockLyric} />}
             />
             <SettingRow
+                label={t('settings.lyric.show_translation_label')}
+                description={t('settings.lyric.show_translation_desc')}
+                control={<Toggle checked={showTranslation ?? true} onChange={setShowTranslation} />}
+            />
+            <SettingRow
+                label={t('settings.lyric.double_line_label')}
+                description={t('settings.lyric.double_line_desc')}
+                control={<Toggle checked={doubleLine ?? false} onChange={setDoubleLine} />}
+            />
+            <SettingRow
                 label={t('settings.lyric.font_label')}
                 description={t('settings.lyric.font_desc')}
                 control={
@@ -209,24 +221,6 @@ export function LyricSection() {
                 label={t('settings.lyric.stroke_color_label')}
                 description={t('settings.lyric.stroke_color_desc')}
                 control={<ColorPicker value={strokeColor ?? '#f5c542'} onChange={setStrokeColor} />}
-            />
-            <SettingRow
-                label="重置桌面歌词位置"
-                description="将桌面歌词恢复到屏幕中央"
-                control={
-                    <button
-                        type="button"
-                        className="p-setting__reset-btn"
-                        onClick={() => {
-                            appConfig.setConfig({
-                                'private.lyricWindowPosition': null,
-                                'private.lyricWindowSize': null,
-                            });
-                        }}
-                    >
-                        重置
-                    </button>
-                }
             />
         </SettingsCard>
     );

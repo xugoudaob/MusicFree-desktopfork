@@ -3,7 +3,7 @@
 
 #define MyAppName "MusicFree"
 #ifndef MyAppVersion
-#define MyAppVersion "1.0.0-beta.4-mod2"
+#define MyAppVersion "1.0.0-mod0"
 #endif
 #define MyAppPublisher "maotoumao"
 #define MyAppURL "https://musicfree.catcat.work"
@@ -14,7 +14,7 @@
 
 [Setup]
 ; NOTE: The value of AppId uniquely identifies this application. Do not use the same AppId value in installers for other applications.
-; (To generate a new GUID, click Tools | Generate GUID inside the IDE.)
+; (To generate a new GUID, click Tools | Generate GUID inside the IDE.)issa
 AppId={{{#MyAppId}}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}

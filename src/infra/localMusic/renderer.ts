@@ -16,18 +16,21 @@ interface IMod {
     getAllMusicItems(): Promise<IMusic.IMusicItem[]>;
 
     getScanFolders(): Promise<IScanFolder[]>;
+
     syncScanFolders(folderPaths: string[]): Promise<IScanResult>;
 
     deleteItems(musicBases: IMedia.IMediaBase[]): Promise<void>;
-    removeLibraryItems(musicBases: IMedia.IMediaBase[]): Promise<void>;
 
     onLibraryChanged(cb: () => void): () => void;
+
     onScanProgress(cb: (progress: IScanProgress) => void): () => void;
 
     updateMusicItemMetadata(
         filePath: string,
         meta: { title: string; artist: string; album: string },
-    ): Promise<{ fileTagWritten: boolean; tagWarning: string | null }>;
+    ): Promise<{ fileTagWritten: boolean }>;
+
+    canWriteTags(filePath: string): Promise<boolean>;
 }
 
 const mod = window[CONTEXT_BRIDGE_KEY as any] as unknown as IMod;
@@ -50,20 +53,8 @@ class LocalMusicRenderer {
      * 将本地歌曲文件移至回收站并删除 local_music DB 记录。
      * 仅处理 platform === LOCAL_PLUGIN_NAME 的项。
      */
-    /**
-     * 将本地歌曲文件移至回收站并删除 local_music DB 记录。
-     * 仅处理 platform === LOCAL_PLUGIN_NAME 的项。
-     */
     public deleteItems(musicBases: IMedia.IMediaBase[]): Promise<void> {
         return mod.deleteItems(musicBases);
-    }
-
-    /**
-     * 仅从本地库移除（删除 local_music DB 记录），不移动文件。
-     * 用于"从本地列表移除"功能，保留原始文件。
-     */
-    public removeLibraryItems(musicBases: IMedia.IMediaBase[]): Promise<void> {
-        return mod.removeLibraryItems(musicBases);
     }
 
     // ─── 事件 ───
@@ -84,13 +75,17 @@ class LocalMusicRenderer {
      * 修改后会触发 LIBRARY_CHANGED 广播，UI 自动刷新。
      *
      * @returns fileTagWritten — 是否成功写入了文件标签
-     * @returns tagWarning — 文件格式不支持写入标签时的提示信息
      */
     public updateMusicItemMetadata(
         filePath: string,
         meta: { title: string; artist: string; album: string },
-    ): Promise<{ fileTagWritten: boolean; tagWarning: string | null }> {
+    ): Promise<{ fileTagWritten: boolean }> {
         return mod.updateMusicItemMetadata(filePath, meta);
+    }
+
+    /** 该文件能否写入标签（不能时修改只保存到数据库） */
+    public canWriteTags(filePath: string): Promise<boolean> {
+        return mod.canWriteTags(filePath);
     }
 
     // ─── 扫描文件夹管理 ───

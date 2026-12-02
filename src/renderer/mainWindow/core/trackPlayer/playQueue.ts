@@ -2,16 +2,16 @@
  * PlayQueue — 播放队列管理
  *
  * 内存中维护 slim 列表供 UI 渲染，
- * 通过 MutationQueue + musicSheet preload IPC 持久化到 SQLite 虚拟歌单。
+ * 通过 MutationQueue + playlist preload IPC 持久化到 SQLite 虚拟歌单。
  * 乐观更新：先改内存 → 再异步落库。
  */
-import type { IMusicItemSlim } from '@appTypes/infra/musicSheet';
+import type { IMusicItemSlim } from '@appTypes/infra/playlist';
 import { compositeKey, isSameMedia } from '@common/mediaKey';
 import { createIndexMap, type IIndexMap } from '@common/indexMap';
 import musicItemToSlim from '@common/musicItemToSlim';
 import MutationQueue from '@common/mutationQueue';
 import { syncKV } from '@renderer/common/kvStore';
-import { playQueueBridge } from '@infra/musicSheet/renderer';
+import { playQueueBridge } from '@infra/playlist/renderer';
 import { store, musicQueueAtom } from './store';
 
 // ─── PlayQueue ───
@@ -26,7 +26,6 @@ class PlayQueue {
     // ─── Shuffle 状态（虚拟导航，纯内存，不持久化） ───
     private shuffleKeys: string[] = [];
     private shufflePosition = -1;
-    private _isShuffleActive = false;
     private keyToIndex = new Map<string, number>();
 
     constructor() {
@@ -36,7 +35,13 @@ class PlayQueue {
         });
     }
 
+    private _isShuffleActive = false;
+
     // ─── 读取 ───
+
+    get isShuffleActive(): boolean {
+        return this._isShuffleActive;
+    }
 
     get queue(): IMusicItemSlim[] {
         return this.slimList;
@@ -52,10 +57,6 @@ class PlayQueue {
 
     getCurrentMusic(): IMusicItemSlim | null {
         return this.currentIndex >= 0 ? (this.slimList[this.currentIndex] ?? null) : null;
-    }
-
-    get isShuffleActive(): boolean {
-        return this._isShuffleActive;
     }
 
     // ─── 初始化（启动恢复） ───
@@ -77,11 +78,11 @@ class PlayQueue {
      * 替换整个队列。
      * @param items   歌曲列表（IMusicItem 或 IMusicItemSlim 均可）
      * @param options.playIndex    起始播放位置
-     * @param options.fromSheetId  可选性能优化提示：若来自某本地歌单，主进程用 INSERT...SELECT
+     * @param options.fromPlaylistId  可选性能优化提示：若来自某本地歌单，主进程用 INSERT...SELECT
      */
     setQueue(
         items: (IMusic.IMusicItem | IMusicItemSlim)[],
-        options?: { playIndex?: number; fromSheetId?: string },
+        options?: { playIndex?: number; fromPlaylistId?: string },
     ): void {
         const slims = items.map(musicItemToSlim);
         this.slimList = slims;
@@ -91,7 +92,7 @@ class PlayQueue {
         this.syncAtom();
 
         this.mutationQueue.enqueue(() =>
-            playQueueBridge.set(items as IMusic.IMusicItem[], options?.fromSheetId),
+            playQueueBridge.set(items as IMusic.IMusicItem[], options?.fromPlaylistId),
         );
     }
 
@@ -99,8 +100,9 @@ class PlayQueue {
      * 下一首播放。
      * 将指定歌曲移到当前歌曲之后（已存在则先移除再插入）。
      * Shuffle 模式下同时更新 shuffle 导航，确保新歌曲在随机序列的下一位。
+     * 返回是否插入了歌曲（只选中正在播放的歌曲时不插入）。
      */
-    addNext(items: (IMusic.IMusicItem | IMusicItemSlim)[]): void {
+    addNext(items: (IMusic.IMusicItem | IMusicItemSlim)[]): boolean {
         const slims = items.map(musicItemToSlim);
         const currentMusic = this.getCurrentMusic();
         const currentKey = currentMusic ? this.keyOf(currentMusic) : null;
@@ -114,7 +116,7 @@ class PlayQueue {
             filteredItems.push(items[i] as IMusic.IMusicItem);
         }
 
-        if (filteredSlims.length === 0) return;
+        if (filteredSlims.length === 0) return false;
 
         // 去重：从队列中移除即将插入的歌曲
         const removeSet = new Set(filteredSlims.map((s) => this.keyOf(s)));
@@ -143,6 +145,7 @@ class PlayQueue {
 
         this.syncAtom();
         this.mutationQueue.enqueue(() => playQueueBridge.add(filteredItems, insertPos));
+        return true;
     }
 
     /** 追加到队尾 */

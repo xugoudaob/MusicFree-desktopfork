@@ -16,6 +16,8 @@ interface LyricPanelProps {
     fontScale: number;
     /** 是否显示翻译 */
     showTranslation: boolean;
+    /** 是否处于文本选择模式 */
+    isSelectable: boolean;
 }
 
 /** 活跃行基准字号 (px) — 对标设计稿 32px */
@@ -25,19 +27,26 @@ const INACTIVE_BASE_SIZE = 22;
 
 /** 拖拽判定阈值 (px)，移动距离超过此值视为拖拽而非点击 */
 const DRAG_THRESHOLD = 5;
-/** 用户拖拽或滚轮滚动后暂停自动滚动的时长 (ms) */
+/** 用户拖拽后暂停自动滚动的时长 (ms) */
 const USER_SCROLL_PAUSE = 4000;
 
 /** 检测用户是否偏好减少动画 */
 const prefersReducedMotion =
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const LyricPanel = memo(function LyricPanel({ fontScale, showTranslation }: LyricPanelProps) {
+const LyricPanel = memo(function LyricPanel({
+    fontScale,
+    showTranslation,
+    isSelectable,
+}: LyricPanelProps) {
     const { t } = useTranslation();
     const lyricState = useLyric();
     const containerRef = useRef<HTMLDivElement>(null);
     const activeIndexRef = useRef<number>(-1);
     const isInitialRef = useRef(true);
+
+    const isSelectableRef = useRef(false);
+    isSelectableRef.current = isSelectable;
 
     // 拖拽滚动状态
     const dragState = useRef({
@@ -67,19 +76,6 @@ const LyricPanel = memo(function LyricPanel({ fontScale, showTranslation }: Lyri
         }
         userScrollPauseTimer.current = setTimeout(() => {
             isUserScrolling.current = false;
-            // 复位时强制滚动到当前活跃行（即使 activeIndex 没变化）
-            const container = containerRef.current;
-            if (!container) return;
-            const idx = activeIndexRef.current;
-            if (idx < 0) return;
-            const activeEl = container.querySelector<HTMLElement>(`[data-lyric-index="${idx}"]`);
-            if (!activeEl) return;
-            const scrollTop =
-                activeEl.offsetTop - container.offsetHeight / 2 + activeEl.offsetHeight / 2;
-            container.scrollTo({
-                top: scrollTop,
-                behavior: 'smooth',
-            });
         }, USER_SCROLL_PAUSE);
     }, []);
 
@@ -109,8 +105,10 @@ const LyricPanel = memo(function LyricPanel({ fontScale, showTranslation }: Lyri
         });
     }, [activeIndex]);
 
-    /** 拖拽开始 */
+    /** 拖拽开始（文本选择模式下跳过） */
     const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+        if (isSelectableRef.current) return;
+
         const container = containerRef.current;
         if (!container) return;
 
@@ -122,13 +120,12 @@ const LyricPanel = memo(function LyricPanel({ fontScale, showTranslation }: Lyri
         };
 
         wasDraggedRef.current = false;
-
-        container.classList.add('is-dragging');
-        container.setPointerCapture(e.pointerId);
     }, []);
 
-    /** 拖拽移动 */
+    /** 拖拽移动（文本选择模式下跳过） */
     const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+        if (isSelectableRef.current) return;
+
         const state = dragState.current;
         if (!state.isDragging) return;
 
@@ -139,6 +136,8 @@ const LyricPanel = memo(function LyricPanel({ fontScale, showTranslation }: Lyri
 
         if (!state.hasMoved && Math.abs(deltaY) > DRAG_THRESHOLD) {
             state.hasMoved = true;
+            container.classList.add('is-dragging');
+            container.setPointerCapture(e.pointerId);
         }
 
         if (state.hasMoved) {
@@ -173,44 +172,20 @@ const LyricPanel = memo(function LyricPanel({ fontScale, showTranslation }: Lyri
         [pauseAutoScroll],
     );
 
-    /** 点击歌词行跳转播放位置（拖拽时不触发） */
+    /** 双击歌词行跳转播放位置（拖拽或文本选择模式下不触发） */
     const handleLyricClick = useCallback((item: IParsedLrcItem) => {
-        if (wasDraggedRef.current) return;
+        if (wasDraggedRef.current || isSelectableRef.current) return;
         trackPlayer.seekTo(item.time);
     }, []);
 
-    // ── 滚轮事件：用户滚轮停止后暂停自动滚动，与拖拽共享同一个复位时间 ──
-    // 每次 wheel 事件清除上次定时器，只有连续滚动停止后才触发 pauseAutoScroll，
-    // 避免快速滚动时不断提前复位计时。
+    // 清理定时器
     useEffect(() => {
-        const container = containerRef.current;
-        if (!container) return;
-
-        let wheelEndTimer: ReturnType<typeof setTimeout> | null = null;
-
-        const handleWheel = () => {
-            if (wheelEndTimer) {
-                clearTimeout(wheelEndTimer);
-            }
-            // 用户停止滚动 200ms 后才暂停自动滚动
-            wheelEndTimer = setTimeout(() => {
-                pauseAutoScroll();
-                wheelEndTimer = null;
-            }, 200);
-        };
-
-        container.addEventListener('wheel', handleWheel, { passive: true });
-
         return () => {
-            container.removeEventListener('wheel', handleWheel);
-            if (wheelEndTimer) {
-                clearTimeout(wheelEndTimer);
-            }
             if (userScrollPauseTimer.current) {
                 clearTimeout(userScrollPauseTimer.current);
             }
         };
-    }, [pauseAutoScroll]);
+    }, []);
 
     if (lyricItems.length === 0) {
         return (
@@ -228,7 +203,7 @@ const LyricPanel = memo(function LyricPanel({ fontScale, showTranslation }: Lyri
     return (
         <div
             ref={containerRef}
-            className="l-fullscreen-player__lyric-scroll"
+            className={`l-fullscreen-player__lyric-scroll${isSelectable ? ' is-selectable' : ''}`}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -251,7 +226,7 @@ const LyricPanel = memo(function LyricPanel({ fontScale, showTranslation }: Lyri
                                 ? `${ACTIVE_BASE_SIZE * fontScale}px`
                                 : `${INACTIVE_BASE_SIZE * fontScale}px`,
                         }}
-                        onClick={() => handleLyricClick(item)}
+                        onDoubleClick={() => handleLyricClick(item)}
                     >
                         <div className="l-fullscreen-player__lyric-text">{item.lrc}</div>
                         {showTranslation && item.translation && (

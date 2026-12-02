@@ -28,10 +28,6 @@ const MK_LBUTTON = 0x0001;
  * 直接在 main 进程处理 WM_MOUSEMOVE/WM_LBUTTONUP，
  * 延迟足够位移后才开始移动窗口，小位移视为点击不干扰事件。
  *
- * 透明窗口（WS_EX_LAYERED + WS_EX_TRANSPARENT）的 WM_NCHITTEST 会返回 HTTRANSPARENT，
- * 导致鼠标消息被穿透到下层窗口。解决：设置 WS_EX_LAYERED 但不设 WS_EX_TRANSPARENT，
- * 同时通过 setIgnoreMouseEvents 的前向转发来控制点击穿透行为。
- *
  * 参考: https://github.com/electron/electron/issues/1354#issuecomment-1356330873
  */
 function makeWin32WindowFullyDraggable(
@@ -41,43 +37,37 @@ function makeWin32WindowFullyDraggable(
 ): void {
     const { height, width, getWindowSize, onDragEnd } = options;
 
-    const initialPos = { x: 0, y: 0, winX: 0, winY: 0, height, width };
+    const initialPos = { x: 0, y: 0, height, width };
+    /** 按下时光标相对窗口左上角的偏移（DIP） */
+    const grabOffset = { x: 0, y: 0 };
     let dragging = false;
     let pastThreshold = false;
     let cachePosition: IPoint | null = null;
 
-    // ── WM_LBUTTONUP：无论是否过阈值，都重置拖动状态 ──
     browserWindow.hookWindowMessage(WM_LBUTTONUP, () => {
-        if (browserWindow.isDestroyed()) return;
-
-        const wasDragging = dragging;
-        const wasPastThreshold = pastThreshold;
-
         dragging = false;
-        pastThreshold = false;
-        if (wasPastThreshold && cachePosition !== null) {
+        draggingSet.delete(browserWindow);
+        if (pastThreshold && cachePosition !== null) {
             onDragEnd?.(cachePosition);
         }
+        pastThreshold = false;
         cachePosition = null;
-
-        // 只有确实在拖动状态才从集合中移除
-        if (wasDragging) {
-            draggingSet.delete(browserWindow);
-        }
     });
 
-    // ── WM_MOUSEMOVE：用 screen.getCursorScreenPoint() 统一用屏幕坐标计算 ──
-    browserWindow.hookWindowMessage(WM_MOUSEMOVE, (wParam: Buffer) => {
-        if (browserWindow.isDestroyed()) return;
+    browserWindow.hookWindowMessage(WM_MOUSEMOVE, (wParam: Buffer, lParam: Buffer) => {
+        if (browserWindow.isDestroyed()) {
+            return;
+        }
 
         const wParamNumber = wParam.readInt16LE(0);
-        if (!(wParamNumber & MK_LBUTTON)) return;
+        if (!(wParamNumber & MK_LBUTTON)) {
+            return;
+        }
 
-        // 统一使用屏幕绝对坐标，避免透明窗口 lParam 坐标系飘忽的问题
-        const cursorPoint = screen.getCursorScreenPoint();
+        const x = lParam.readInt16LE(0);
+        const y = lParam.readInt16LE(2);
 
         if (!dragging) {
-            // 初始化拖动会话
             dragging = true;
             pastThreshold = false;
 
@@ -89,51 +79,39 @@ function makeWin32WindowFullyDraggable(
                 initHeight = size.height;
             }
 
-            const [startWinX, startWinY] = browserWindow.getPosition();
-            initialPos.x = cursorPoint.x;
-            initialPos.y = cursorPoint.y;
-            initialPos.winX = startWinX;
-            initialPos.winY = startWinY;
-            initialPos.width = initWidth;
+            initialPos.x = x;
+            initialPos.y = y;
             initialPos.height = initHeight;
+            initialPos.width = initWidth;
+
+            const cursor = screen.getCursorScreenPoint();
+            const [winX, winY] = browserWindow.getPosition();
+            grabOffset.x = cursor.x - winX;
+            grabOffset.y = cursor.y - winY;
             return;
         }
 
-        // 未超过阈值时不做移动，避免干扰点击
-        const deltaX = cursorPoint.x - initialPos.x;
-        const deltaY = cursorPoint.y - initialPos.y;
+        // 未超过阈值时不移动窗口，避免干扰点击
         if (!pastThreshold) {
-            if (Math.abs(deltaX) + Math.abs(deltaY) < DRAG_THRESHOLD) {
+            if (Math.abs(x - initialPos.x) + Math.abs(y - initialPos.y) < DRAG_THRESHOLD) {
                 return;
             }
             pastThreshold = true;
             draggingSet.add(browserWindow);
         }
 
-        // 窗口新位置 = 窗口起始位置 + 鼠标从初始点的位移
-        const newX = initialPos.winX + deltaX;
-        const newY = initialPos.winY + deltaY;
-
-        // 边界保护：防止坐标异常导致窗口飞出屏幕
-        const display = screen.getDisplayNearestPoint(cursorPoint);
-        const displayBounds = display.bounds;
-        const margin = Math.max(displayBounds.width, displayBounds.height);
-        const clampedX = Math.max(
-            displayBounds.x - margin,
-            Math.min(displayBounds.x + displayBounds.width + margin, newX),
-        );
-        const clampedY = Math.max(
-            displayBounds.y - margin,
-            Math.min(displayBounds.y + displayBounds.height + margin, newY),
-        );
-
-        cachePosition = { x: clampedX, y: clampedY };
+        // 消息里的坐标是物理像素，窗口位置是 DIP：按光标的 DIP 坐标定位，跨缩放比例不同的显示器时抓取点不变
+        const cursor = screen.getCursorScreenPoint();
+        cachePosition = {
+            x: cursor.x - grabOffset.x,
+            y: cursor.y - grabOffset.y,
+        };
 
         browserWindow.setBounds({
-            x: clampedX,
-            y: clampedY,
-            width: initialPos.width,
+            x: cachePosition.x,
+            y: cachePosition.y,
             height: initialPos.height,
+            width: initialPos.width,
         });
     });
 }

@@ -17,14 +17,19 @@ import type { IMediaMeta, MediaMetaPatch, IMediaMetaChangeEvent } from '@appType
 
 interface IMod {
     getMeta(platform: string, musicId: string): Promise<IMediaMeta | null>;
+
     batchGetMeta(
         keys: Array<{ platform: string; musicId: string }>,
     ): Promise<Array<[string, IMediaMeta]>>;
+
     setMeta(platform: string, musicId: string, patch: MediaMetaPatch): Promise<void>;
+
     deleteMeta(platform: string, musicId: string): Promise<void>;
+
     queryByField(
         field: string,
     ): Promise<Array<{ platform: string; musicId: string; meta: IMediaMeta }>>;
+
     onMetaChanged(cb: (event: IMediaMetaChangeEvent) => void): () => void;
 }
 

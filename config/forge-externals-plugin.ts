@@ -30,6 +30,7 @@ export interface ForgeExternalsPluginOptions {
 /** Walker 未公开、但运行时存在的成员（原实现同样直接借用）。 */
 interface WalkerInternals {
     modules: Array<{ name: string; nativeModuleType: number }>;
+
     walkDependenciesForModule(modulePath: string, depType: DepType): Promise<void>;
 }
 

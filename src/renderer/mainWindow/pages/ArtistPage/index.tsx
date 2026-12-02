@@ -79,7 +79,7 @@ export default function ArtistPage() {
     );
 
     const handleAlbumClick = useCallback(
-        (item: IMusic.IMusicSheetItem) => {
+        (item: IMusic.IPlaylistItem) => {
             const albumItem = item as IAlbum.IAlbumItem;
             navigate(albumRoute(albumItem.platform, albumItem.id), {
                 state: { albumItem },
@@ -134,7 +134,6 @@ export default function ArtistPage() {
                                 enableLoadMore={!musicWorks.isEnd && musicWorks.data.length > 0}
                                 loadMoreStatus={musicWorks.requestStatus}
                                 onLoadMore={musicWorks.loadMore}
-                                enableSort
                                 onLoadMoreRetry={musicWorks.retry}
                                 statusColumn={(item) => (
                                     <>

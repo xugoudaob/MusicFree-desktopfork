@@ -4,7 +4,7 @@ import requestForwarder from '@infra/requestForwarder/main';
 import appConfig from '@infra/appConfig/main';
 import shortCut from '@infra/shortCut/main';
 import pluginManager from '@infra/pluginManager/main';
-import { app, BrowserWindow } from 'electron';
+import { app } from 'electron';
 import windowManager from '@main/core/windowManager';
 import type { IWindowManager } from '@appTypes/main/windowManager';
 import appSync from '@infra/appSync/main';
@@ -13,7 +13,8 @@ import themePack from '@infra/themepack/main';
 import systemUtil from '@infra/systemUtil/main';
 import logger from '@infra/logger/main';
 import database from '@infra/database/main';
-import musicSheet from '@infra/musicSheet/main';
+import audioTag from '@infra/audioTag/main';
+import playlistManager from '@infra/playlist/main';
 import mediaMeta from '@infra/mediaMeta/main';
 import downloadManager from '@infra/downloadManager/main';
 import localMusic from '@infra/localMusic/main';
@@ -21,23 +22,12 @@ import backup from '@infra/backup/main';
 import appTray from '@main/core/appTray';
 import appThumbar from '@main/core/appThumbar';
 import proxyManager from '@main/core/proxyManager';
-import { handleDeepLink } from '@main/core/deepLink';
+import { handleDeepLink, setDeepLinkReady } from '@main/core/deepLink';
 import localPluginDefine from './core/builtinPlugins/localPlugin';
 import windowDrag from '@infra/windowDrag/main';
 import { LOCAL_PLUGIN_HASH } from '@common/constant';
 import fs from 'fs';
 import path from 'path';
-
-// ─── Phase 0: Windows SMTC 绑定 ───
-// 设置 AppUserModelId（与 forge.config 的 appBundleId 保持一致），
-// 以便 Windows 系统媒体控件（SMTC）可以正确识别应用并显示应用名，
-// 而非「未知应用」。
-// 注意：打包后需确保开始菜单中有对应 AppUserModelId 的 shortcut，
-// 否则 SMTC 仍可能显示为「未知应用」。
-if (process.platform === 'win32') {
-    // 必须在 app ready 之前同步调用！否则发声进程会被识别为未知应用
-    app.setAppUserModelId('fun.upup.musicfree');
-}
 
 // ─── Phase 0: Portable 模式检测（仅 Windows） ───
 // 若 exe 同级目录下存在 portable/ 文件夹，则将 appData/userData 重定向至该目录，
@@ -111,7 +101,7 @@ async function bootstrapInfra(windowManager: IWindowManager) {
         appSync,
     });
     themePack.setup(windowManager);
-    systemUtil.setup(windowManager);
+    systemUtil.setup(windowManager, appConfig);
     windowDrag.setup();
     await appTray.setup(windowManager);
     appThumbar.setup(windowManager);
@@ -121,11 +111,11 @@ async function bootstrapInfra(windowManager: IWindowManager) {
     });
 
     database.setup();
-    musicSheet.setup({ db: database, windowManager });
+    playlistManager.setup({ db: database, windowManager });
     mediaMeta.setup({ db: database, windowManager });
 
     const mediaMetaProvider = mediaMeta.getProvider();
-    const musicItemProvider = musicSheet.getMusicItemProvider();
+    const musicItemProvider = playlistManager.getMusicItemProvider();
 
     pluginManager.setup({
         appConfigReader: appConfig,
@@ -140,8 +130,9 @@ async function bootstrapInfra(windowManager: IWindowManager) {
         windowManager,
         pluginManager,
         mediaMeta: mediaMetaProvider,
-        downloadedSheet: musicSheet.getDownloadedSheetProvider(),
+        downloadedPlaylist: playlistManager.getDownloadedPlaylistProvider(),
         musicItemProvider,
+        audioTag,
     });
 
     localMusic.setup({
@@ -149,12 +140,13 @@ async function bootstrapInfra(windowManager: IWindowManager) {
         windowManager,
         appConfig,
         mediaMeta: mediaMetaProvider,
+        audioTag,
     });
 
     backup.setup({
         windowManager,
         appConfig,
-        backupProvider: musicSheet.getBackupProvider(),
+        backupProvider: playlistManager.getBackupProvider(),
     });
 
     // 注册内建插件
@@ -170,14 +162,26 @@ function restoreWindowState() {
 
 app.on('ready', async () => {
     await bootstrapInfra(windowManager);
-    windowManager.showWindow('main');
-    restoreWindowState();
-
+    if (systemUtil.wasLaunchedAtLogin()) {
+        windowManager.createHiddenMainWindow();
+    } else {
+        windowManager.showWindow('main');
+    }
+    // 主窗口创建后即可处理深链，不受后面恢复桌面歌词窗口的结果影响
+    setDeepLinkReady();
     // 处理启动时传入的 deep link（Windows: 命令行参数）
     const launchUrl = process.argv.find((arg) => arg.startsWith('musicfree:'));
     if (launchUrl) {
         handleDeepLink(launchUrl);
     }
+    restoreWindowState();
+    systemUtil.openFilesFromArgv(process.argv);
+});
+
+// macOS：通过「打开方式」打开音频文件（可能早于 ready 触发，systemUtil 会暂存）
+app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    systemUtil.openFiles([filePath]);
 });
 
 // 处理 macOS 上通过 open-url 事件传入的 deep link
@@ -195,6 +199,7 @@ app.on('second-instance', (_event, argv) => {
     if (url) {
         handleDeepLink(url);
     }
+    systemUtil.openFilesFromArgv(argv);
 });
 
 // Quit when all windows are closed, except on macOS. There, it's common
@@ -207,34 +212,30 @@ app.on('window-all-closed', () => {
 });
 
 let isCleaningUp = false;
-const willQuitHandler = async (event: Electron.Event) => {
+app.on('will-quit', async (event) => {
     if (isCleaningUp) return;
+
+    // 阻止默认退出，等异步清理完成后再退出
     event.preventDefault();
     isCleaningUp = true;
 
-    try {
-        appTray.dispose();
-        musicSheet.dispose();
-        downloadManager.dispose();
-        requestForwarder.dispose();
-        shortCut.dispose();
-        pluginManager.dispose();
-        await logger.dispose();
-        database.dispose();
-    } catch {
-        // 清理失败也继续退出
-    }
+    appTray.dispose();
+    playlistManager.dispose();
+    const downloadsSettled = downloadManager.dispose();
+    requestForwarder.dispose();
+    shortCut.dispose();
+    pluginManager.dispose();
+    await downloadsSettled;
+    await logger.dispose();
+    database.dispose(); // 最后关闭 DB
 
-    // 清理完后移除自身，再次触发 quit 走正常退出流程
-    app.removeListener('will-quit', willQuitHandler);
+    // 使用 app.exit() 直接退出，不再触发 will-quit 事件
     app.exit(0);
-};
-app.on('will-quit', willQuitHandler);
+});
 
 app.on('activate', () => {
-    // On OS X it's common to re-create a window in the app when the
-    // dock icon is clicked and there are no other windows open.
-    if (BrowserWindow.getAllWindows().length === 0) {
+    // 点击 Dock 图标：主窗口和迷你模式都不可见时（已关闭、收起或开机自启）显示主窗口
+    if (!windowManager.isWindowVisible('main') && !windowManager.isMinimode()) {
         windowManager.showWindow('main');
     }
 });

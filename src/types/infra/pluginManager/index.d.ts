@@ -54,34 +54,23 @@ export interface IPluginCacheData {
     plugins: IPlugin.IPluginDelegate[];
 }
 
-/** 插件元信息存储结构 */
-export type IPluginMetaAll = Record<string, IPlugin.IPluginMeta>;
-
-/** 插件更新失败原因码（updatePlugin / updateAllPlugins 共享，经 IPC 透传到渲染层） */
-export type PluginUpdateErrorCode =
-    | 'NOT_FOUND'
-    | 'NO_SRC_URL'
-    | 'NO_UPDATE'
-    | 'PARSE_FAILED'
-    | 'DOWNLOAD_FAILED'
-    | 'WRITE_FAILED'
-    | 'UNKNOWN';
-
-/** updatePlugin 返回值。失败时 code 标注原因；message 为英文内部原因，仅用于日志，不直接展示给用户 */
-export interface IPluginUpdateResult {
+/**
+ * 安装插件的结果。upToDate 表示没有安装是因为已装有内容完全相同的插件，或已装版本高于新版本
+ * （版本相同但内容不同时照常安装）；failed 为插件列表（.json）中真正安装失败的数量（不含 upToDate）。
+ */
+export interface IInstallPluginResult {
     success: boolean;
-    /** 失败原因码 */
-    code?: PluginUpdateErrorCode;
-    /** 英文原始原因（仅用于日志） */
+    upToDate?: boolean;
+    failed?: number;
     message?: string;
 }
 
-/** updateAllPlugins 返回值 */
-export interface IPluginUpdateAllResult {
-    /** 成功更新的插件数 */
-    updated: number;
-    /** 失败的插件数 */
-    failed: number;
-    /** 失败插件 hash → 失败原因码 */
-    failedCodes: Partial<Record<string, PluginUpdateErrorCode>>;
+/** 单个插件更新结果；upToDate 表示没有可用的新版本，其余失败（下载、解析等）不带此标记 */
+export interface IPluginUpdateResult {
+    success: boolean;
+    upToDate?: boolean;
+    message?: string;
 }
+
+/** 插件元信息存储结构 */
+export type IPluginMetaAll = Record<string, IPlugin.IPluginMeta>;

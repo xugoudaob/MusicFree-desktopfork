@@ -23,7 +23,8 @@ Thank you for your interest in contributing to MusicFree! Below are the guidelin
 - 不要提交包含具体音源的代码——MusicFree 仅是播放器，音源通过插件提供
 - 遵守 AGPL 3.0 协议
 
-> Be respectful to all participants. Do not submit code containing specific music sources — MusicFree is a player only; sources are provided via plugins. Follow the AGPL 3.0 license.
+> Be respectful to all participants. Do not submit code containing specific music sources — MusicFree is a player only;
+> sources are provided via plugins. Follow the AGPL 3.0 license.
 
 ---
 
@@ -32,10 +33,10 @@ Thank you for your interest in contributing to MusicFree! Below are the guidelin
 ### 环境要求 | Prerequisites
 
 | 依赖 Dependency | 版本 Version |
-| :-------------: | :----------: |
-|     Node.js     |    >= 18     |
-|      pnpm       |    latest    |
-|       Git       |    latest    |
+|:-------------:|:----------:|
+|    Node.js    |   >= 18    |
+|     pnpm      |   latest   |
+|      Git      |   latest   |
 
 ### 快速启动 | Quick Start
 
@@ -107,11 +108,11 @@ pnpm run format      # 格式化代码
 
 项目已配置自动化工具，提交时会自动执行格式化和检查：
 
-|    工具 Tool     |     配置 Config     | 说明 Description                         |
-| :--------------: | :-----------------: | ---------------------------------------- |
-|   **Prettier**   |    `.prettierrc`    | 4 空格缩进、单引号、100 字符行宽、尾逗号 |
-|    **ESLint**    | `eslint.config.mjs` | TypeScript 严格模式 + import 排序        |
-| **EditorConfig** |   `.editorconfig`   | UTF-8、LF 换行、2 空格（基础）           |
+|     工具 Tool      |      配置 Config      | 说明 Description              |
+|:----------------:|:-------------------:|-----------------------------|
+|   **Prettier**   |    `.prettierrc`    | 4 空格缩进、单引号、100 字符行宽、尾逗号     |
+|    **ESLint**    | `eslint.config.mjs` | TypeScript 严格模式 + import 排序 |
+| **EditorConfig** |   `.editorconfig`   | UTF-8、LF 换行、2 空格（基础）        |
 
 ### 要点 | Key Points
 
@@ -140,15 +141,15 @@ refactor(database): migrate to new query builder
 
 **常用类型 | Common Types**
 
-| 类型 Type  | 说明 Description                        |
-| :--------: | --------------------------------------- |
-|   `feat`   | 新功能 New feature                      |
-|   `fix`    | 修复 Bug fix                            |
-|   `docs`   | 文档 Documentation                      |
+|  类型 Type   | 说明 Description                   |
+|:----------:|----------------------------------|
+|   `feat`   | 新功能 New feature                  |
+|   `fix`    | 修复 Bug fix                       |
+|   `docs`   | 文档 Documentation                 |
 |  `style`   | 样式调整（非 CSS） Code style (not CSS) |
-| `refactor` | 重构 Refactoring                        |
-|   `perf`   | 性能优化 Performance                    |
-|  `chore`   | 构建/工具 Build/tooling                 |
+| `refactor` | 重构 Refactoring                   |
+|   `perf`   | 性能优化 Performance                 |
+|  `chore`   | 构建/工具 Build/tooling              |
 
 ---
 
@@ -182,7 +183,8 @@ src/
 - **路由**：使用 React Router v7
 - **样式**：CSS Modules + 语义化 CSS 变量（Design Tokens）
 
-> **Process layering**: Code is split into `main` / `preload` / `renderer`, communicating via IPC. Each infra module follows this layered structure. State is managed with Jotai atoms.
+> **Process layering**: Code is split into `main` / `preload` / `renderer`, communicating via IPC. Each infra module
+> follows this layered structure. State is managed with Jotai atoms.
 
 ---
 

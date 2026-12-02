@@ -89,15 +89,8 @@ const KEY_MAP: Record<string, string> = {
 };
 
 /**
- * (上游#445)
- * DOM 键名 → Electron Accelerator 键名 的反查表。
- *
- * 录制时拿到的是 KeyboardEvent.key（`ArrowUp` / `' '`），而 Electron 的 globalShortcut
- * 只认它自己那张表（`Up` / `Space`）：解析不出 token 时 StringToAccelerator 返回 false，
- * register() 抛 Invalid accelerator。本地（tinykeys）用的正是 DOM 键名，
- * 于是同一份配置会表现为「本地能用、全局用不了」。
- *
- * 只列两边不一致的键；Backspace / Delete / PageUp / Home / Tab 等两边同名，无需映射。
+ * KeyboardEvent.key → Electron Accelerator 键名。
+ * 录制快捷键时保存的是 KeyboardEvent.key，以下名称 globalShortcut 无法识别（register 直接抛错）。
  */
 const DOM_KEY_TO_ELECTRON: Record<string, string> = {
     ArrowUp: 'Up',
@@ -105,53 +98,49 @@ const DOM_KEY_TO_ELECTRON: Record<string, string> = {
     ArrowLeft: 'Left',
     ArrowRight: 'Right',
     ' ': 'Space',
+    '+': 'Plus',
+    AudioVolumeUp: 'VolumeUp',
+    AudioVolumeDown: 'VolumeDown',
+    AudioVolumeMute: 'VolumeMute',
+    MediaTrackNext: 'MediaNextTrack',
+    MediaTrackPrevious: 'MediaPreviousTrack',
 };
 
-/** 把单个 KeyboardEvent.key 归一成 Electron 认得的键名（先查映射表，单字符才转大写） */
-export function domKeyToElectronKey(key: string): string {
-    // 必须先查映射表：空格（' '）长度也是 1，否则会被当成普通单字符键原样存下
-    const mapped = DOM_KEY_TO_ELECTRON[key];
-    if (mapped) {
-        return mapped;
-    }
-    return key.length === 1 ? key.toUpperCase() : key;
-}
-
 /**
- * 归一化一组按键部件：把历史配置里存下的 DOM 键名（ArrowUp / ' '）转成 Electron 键名。
- * 读取旧配置时用，避免用户之前录好的快捷键永远注册不上。
- */
-export function toElectronAcceleratorParts(parts: string[]): string[] {
-    return parts.map((part) => DOM_KEY_TO_ELECTRON[part] ?? part);
-}
-
-/**
- * 将 Electron Accelerator 格式的快捷键字符串转换为 tinykeys 格式。
+ * 将保存的按键数组拼成 globalShortcut 可识别的 Accelerator 字符串。
  *
- * @param accelerator Electron Accelerator 格式字符串，如 "CmdOrCtrl+Shift+P"
+ * @example
+ * ```ts
+ * toElectronAccelerator(["CmdOrCtrl", "ArrowUp"])  // → "CmdOrCtrl+Up"
+ * ```
+ */
+export function toElectronAccelerator(keys: string[]): string {
+    return keys.map((key) => DOM_KEY_TO_ELECTRON[key] ?? key).join('+');
+}
+
+/**
+ * 将保存的按键数组转换为 tinykeys 格式。
+ * 直接处理数组而不是拼成 Accelerator 字符串再按 '+' 拆分，否则「+」键本身会被当作分隔符丢掉。
+ *
+ * @param keys 按键数组，如 ["CmdOrCtrl", "Shift", "P"]
  * @returns tinykeys 格式字符串，如 "$mod+Shift+p"
  *
  * @example
  * ```ts
- * electronAcceleratorToTinykeys("CmdOrCtrl+Shift+P")  // → "$mod+Shift+p"
- * electronAcceleratorToTinykeys("Alt+F4")             // → "Alt+F4"
- * electronAcceleratorToTinykeys("Ctrl+A")             // → "Control+a"
- * electronAcceleratorToTinykeys("MediaPlayPause")     // → "MediaPlayPause"
+ * electronAcceleratorToTinykeys(["CmdOrCtrl", "Shift", "P"])  // → "$mod+Shift+p"
+ * electronAcceleratorToTinykeys(["Alt", "F4"])                // → "Alt+F4"
+ * electronAcceleratorToTinykeys(["CmdOrCtrl", "+"])           // → "$mod++"
+ * electronAcceleratorToTinykeys(["MediaPlayPause"])           // → "MediaPlayPause"
  * ```
  */
-export function electronAcceleratorToTinykeys(accelerator: string): string {
-    // 兼容旧配置：空格键可能存储为 ' ' 而非 'Space'，
-    // split('+') + trim() 会丢失它。先统一替换为 'Space'。
-    const sanitized = accelerator.replace(/ /g, 'Space');
-    const parts = sanitized
-        .split('+')
-        .map((p) => p.trim())
-        .filter(Boolean);
-
+export function electronAcceleratorToTinykeys(keys: string[]): string {
     const modifiers: string[] = [];
     let key = '';
 
-    for (const part of parts) {
+    for (const raw of keys) {
+        // 旧配置中空格键可能存为 ' '
+        const part = raw === ' ' ? 'Space' : raw.trim();
+        if (!part) continue;
         const lower = part.toLowerCase();
         const modifier = MODIFIER_MAP[lower];
 

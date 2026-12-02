@@ -361,31 +361,6 @@ $scale-icon-2xl: 48px;
     --icon-2xl: #{$scale-icon-2xl};
 }
 
-// ─── 主题变量兜底（不修改任何主题文件，仅保证缺变量时有合理值） ───
-// 优先级：`@layer fallback` < 主题包 CSS，不会覆盖主题明确定义的值
-// light-dark() 根据 color-scheme 自动选择明/暗色值
-// 亮色主题的兜底由 themepack/preload/main.ts 的 generateFallbackCss() 动态补充
-@layer fallback {
-    :root {
-        --color-text-primary: light-dark(rgb(32, 33, 36), rgb(240, 240, 245));
-        --color-text-secondary: light-dark(rgb(95, 99, 104), rgb(160, 160, 170));
-        --color-text-muted: light-dark(rgba(0, 0, 0, 0.6), rgba(255, 255, 255, 0.55));
-        --color-text-placeholder: light-dark(rgba(0, 0, 0, 0.4), rgba(255, 255, 255, 0.5));
-        --color-text-disabled: light-dark(rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.22));
-        --color-text-on-brand: light-dark(rgb(255, 255, 255), rgb(18, 18, 18));
-        --color-text-brand: light-dark(rgb(4, 120, 87), rgb(167, 139, 250));
-        --color-fill-brand: light-dark(rgb(5, 150, 105), rgb(167, 139, 250));
-        --color-fill-brand-hover: light-dark(rgba(5, 150, 105, 0.85), rgba(167, 139, 250, 0.85));
-        --color-border-default: light-dark(rgba(0, 0, 0, 0.13), rgba(255, 255, 255, 0.12));
-        --color-border-subtle: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.07));
-        --color-favorite: rgb(239, 68, 68);
-        --color-status-success-text: light-dark(rgb(21, 128, 61), rgb(110, 231, 183));
-        --color-status-info-text: light-dark(rgb(2, 132, 199), rgb(34, 211, 238));
-        --color-status-warn-text: light-dark(rgb(180, 83, 9), rgb(251, 191, 36));
-        --color-status-danger-text: light-dark(rgb(220, 38, 38), rgba(239, 68, 68, 0.8));
-    }
-}
-
 // ── 禁用模糊 ──
 // 将所有 blur token 归零并移除 backdrop-filter 合成层，消除 GPU 开销。
 // 启用方式: document.documentElement.classList.add('no-blur')
@@ -464,6 +439,7 @@ body {
     font-feature-settings:
         'kern' 1,
         'liga' 1;
+
     &[data-window='main'] {
         background-color: var(--color-bg-base);
         background-image: var(--bg-image);

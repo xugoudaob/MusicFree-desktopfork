@@ -16,8 +16,8 @@ import type {
 } from '@appTypes/infra/shortCut';
 import type { ICommandSender } from '@appTypes/infra/appSync';
 import type { IWindowManager } from '@appTypes/main/windowManager';
+import { toElectronAccelerator } from './common/accelerator';
 import { IPC } from './common/constant';
-import { toElectronAcceleratorParts } from './common/accelerator';
 
 class ShortCut {
     private windowManager!: IWindowManager;
@@ -106,8 +106,7 @@ class ShortCut {
                 continue;
             }
 
-            // 归一化：历史配置里存的是 DOM 键名（ArrowUp / ' '），后面 register() 会解析失败
-            const accelerator = toElectronAcceleratorParts(binding.global).join('+');
+            const accelerator = toElectronAccelerator(binding.global);
             if (!accelerator) {
                 continue;
             }
@@ -117,12 +116,7 @@ class ShortCut {
                 registered = globalShortcut.register(accelerator, () => {
                     this.appSync.sendCommand(action);
                 });
-            } catch (err) {
-                // 不吞错误：全局注册失败原本只表现为 registered=false，根因（如 Invalid accelerator）看不到
-                console.warn(
-                    `[ShortCut] Failed to register global accelerator "${accelerator}" for "${action}":`,
-                    err,
-                );
+            } catch {
                 registered = false;
             }
 

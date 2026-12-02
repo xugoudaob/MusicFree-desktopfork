@@ -4,12 +4,13 @@ description: React and Next.js performance optimization guidelines from Vercel E
 license: MIT
 metadata:
     author: vercel
-    version: '1.0.0'
+    version: '1.0.0-mod0'
 ---
 
 # Vercel React Best Practices
 
-Comprehensive performance optimization guide for React and Next.js applications, maintained by Vercel. Contains 57 rules across 8 categories, prioritized by impact to guide automated refactoring and code generation.
+Comprehensive performance optimization guide for React and Next.js applications, maintained by Vercel. Contains 57 rules
+across 8 categories, prioritized by impact to guide automated refactoring and code generation.
 
 ## When to Apply
 
@@ -24,7 +25,7 @@ Reference these guidelines when:
 ## Rule Categories by Priority
 
 | Priority | Category                  | Impact      | Prefix       |
-| -------- | ------------------------- | ----------- | ------------ |
+|----------|---------------------------|-------------|--------------|
 | 1        | Eliminating Waterfalls    | CRITICAL    | `async-`     |
 | 2        | Bundle Size Optimization  | CRITICAL    | `bundle-`    |
 | 3        | Server-Side Performance   | HIGH        | `server-`    |

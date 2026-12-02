@@ -3,7 +3,7 @@ declare namespace IMedia {
         music: IMusic.IMusicItem;
         album: IAlbum.IAlbumItem;
         artist: IArtist.IArtistItem;
-        sheet: IMusic.IMusicSheetItem;
+        playlist: IMusic.IPlaylistItem;
         lyric: ILyric.ILyricItem;
     };
 
@@ -13,6 +13,7 @@ declare namespace IMedia {
         /** 唯一id */
         id: string;
         $?: any;
+
         [k: string | number | symbol]: any;
     }
 
@@ -20,6 +21,7 @@ declare namespace IMedia {
     interface IMediaBase extends IUnique {
         /** 媒体来源平台，如本地等 */
         platform: string;
+
         [k: string | number | symbol]: any;
     }
 }
@@ -56,6 +58,7 @@ declare namespace IMusic {
         lrc?: string;
         /** 歌词文本 */
         rawLrc?: string;
+
         // 其他
         [k: string | number | symbol]: any;
     }
@@ -68,7 +71,7 @@ declare namespace IMusic {
         };
     }
 
-    interface IMusicSheetItem extends IMedia.IMediaBase {
+    interface IPlaylistItem extends IMedia.IMediaBase {
         /** 封面图 */
         artwork?: string;
         /** 标题 */
@@ -93,9 +96,9 @@ declare namespace IMusic {
     }
 
     /** 歌单集合 */
-    export interface IMusicSheetGroupItem {
+    export interface IPlaylistGroupItem {
         title?: string;
-        data: Array<IMusicSheetItem>;
+        data: Array<IPlaylistItem>;
     }
 
     // 音质
@@ -105,7 +108,7 @@ declare namespace IMusic {
 }
 
 declare namespace IAlbum {
-    interface IAlbumItem extends IMusic.IMusicSheetItem {
+    interface IAlbumItem extends IMusic.IPlaylistItem {
         artwork?: string;
         title: string;
         date?: string;

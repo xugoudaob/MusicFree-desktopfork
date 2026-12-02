@@ -1,9 +1,7 @@
 {
-  "version": "1.0.0-beta.4-mod2",
+  "version": "1.0.0-mod0",
   "changeLog": [
-    "更新electron至v44.7,更新electron附属包，从上游合并了一些功能"
+    "这个关键就是个基线：\n1.支持手机端新版插件协议，以及手机版也有的随机抖动\n2.开机自启，关闭行为修复，进度/音量/倍速键盘操作\n3.musicSheet实现全量改成 playlist实现\n。。。"
   ],
-  "download": [
-    ""
-  ]
+  "download": []
 }

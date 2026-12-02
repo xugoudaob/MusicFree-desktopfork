@@ -1,5 +1,6 @@
 export interface IThrottledFunction<T extends (...args: any[]) => void> {
     (...args: Parameters<T>): void;
+
     /** 取消待执行的尾部调用 */
     cancel(): void;
 }

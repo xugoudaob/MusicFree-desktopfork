@@ -20,6 +20,8 @@ import crypto from 'crypto';
 import { contextBridge, ipcRenderer } from 'electron';
 import yauzl from 'yauzl';
 import { nanoid } from 'nanoid';
+// 须静态导入：preload 中的动态 import 会以 <script> 加载进页面上下文，隔离环境拿不到模块
+import { decode } from 'blurhash';
 
 import type { IThemePack, IThemePackConfig, IThemePackCache } from '@appTypes/infra/themepack';
 import {
@@ -293,104 +295,8 @@ function whenParentReady(
     }
 }
 
-/**
- * 计算 RGB 颜色的相对亮度（WCAG relative luminance）
- * 返回 0（纯黑）到 1（纯白）之间的值。
- * 超出 0.5 视为浅色背景，否则视为深色背景。
- */
-function getBgLuminance(): number {
-    const bg = getComputedStyle(document.documentElement)
-        .getPropertyValue('--color-bg-base')
-        .trim();
-    // 支持 rgb(r, g, b)、rgba(r, g, b, a)、#hex 格式
-    let r = 0,
-        g = 0,
-        b = 0;
-
-    const rgbMatch = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-    if (rgbMatch) {
-        r = parseInt(rgbMatch[1]) / 255;
-        g = parseInt(rgbMatch[2]) / 255;
-        b = parseInt(rgbMatch[3]) / 255;
-    } else {
-        const hexMatch = bg.match(/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i);
-        if (hexMatch) {
-            r = parseInt(hexMatch[1], 16) / 255;
-            g = parseInt(hexMatch[2], 16) / 255;
-            b = parseInt(hexMatch[3], 16) / 255;
-        }
-    }
-
-    // sRGB → 线性化
-    const linearize = (c: number) =>
-        c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-
-    return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
-}
-
-/**
- * 生成主题变量兜底 CSS。
- * 根据 --color-bg-base 的亮度自动选择浅色系或深色系文字色，
- * 确保任何缺变量的主题包都有可读的文字颜色。
- */
-function generateFallbackCss(): string {
-    const luminance = getBgLuminance();
-    const isLight = luminance > 0.5;
-
-    if (isLight) {
-        return `@layer fallback {
-    :root {
-        --color-text-primary: rgb(32, 33, 36);
-        --color-text-secondary: rgb(95, 99, 104);
-        --color-text-muted: rgba(0, 0, 0, 0.6);
-        --color-text-placeholder: rgba(0, 0, 0, 0.4);
-        --color-text-disabled: rgba(0, 0, 0, 0.28);
-        --color-text-on-brand: rgb(255, 255, 255);
-        --color-text-brand: rgb(4, 120, 87);
-        --color-fill-brand: rgb(5, 150, 105);
-        --color-fill-brand-hover: rgba(5, 150, 105, 0.85);
-        --color-border-default: rgba(0, 0, 0, 0.13);
-        --color-border-subtle: rgba(0, 0, 0, 0.08);
-        --color-favorite: rgb(239, 68, 68);
-        --color-status-success-text: rgb(21, 128, 61);
-        --color-status-info-text: rgb(2, 132, 199);
-        --color-status-warn-text: rgb(180, 83, 9);
-        --color-status-danger-text: rgb(220, 38, 38);
-    }
-}`;
-    }
-
-    // 深色背景
-    return `@layer fallback {
-    :root {
-        --color-text-primary: rgb(240, 240, 245);
-        --color-text-secondary: rgb(160, 160, 170);
-        --color-text-muted: rgba(255, 255, 255, 0.55);
-        --color-text-placeholder: rgba(255, 255, 255, 0.5);
-        --color-text-disabled: rgba(255, 255, 255, 0.22);
-        --color-text-on-brand: rgb(18, 18, 18);
-        --color-text-brand: rgb(167, 139, 250);
-        --color-fill-brand: rgb(167, 139, 250);
-        --color-fill-brand-hover: rgba(167, 139, 250, 0.85);
-        --color-border-default: rgba(255, 255, 255, 0.12);
-        --color-border-subtle: rgba(255, 255, 255, 0.07);
-        --color-favorite: rgb(239, 68, 68);
-        --color-status-success-text: rgb(110, 231, 183);
-        --color-status-info-text: rgb(34, 211, 238);
-        --color-status-warn-text: rgb(251, 191, 36);
-        --color-status-danger-text: rgba(239, 68, 68, 0.8);
-    }
-}`;
-}
-
-/** 注入或更新 <style> 节点（含兜底 CSS） */
+/** 注入或更新 <style> 节点 */
 function injectCss(css: string): void {
-    let cssWithFallback = css;
-    try {
-        cssWithFallback = css + generateFallbackCss();
-    } catch {
-        // generateFallbackCss 出错时仅注入主题 CSS（global.scss 的 @layer fallback 会兜底）
-    }
     let styleNode = document.getElementById(THEMEPACK_STYLE_NODE_ID) as HTMLStyleElement | null;
     if (!styleNode) {
         styleNode = document.createElement('style');
@@ -400,7 +306,7 @@ function injectCss(css: string): void {
             (head) => head.appendChild(styleNode!),
         );
     }
-    styleNode.textContent = cssWithFallback;
+    styleNode.textContent = css;
 }
 
 /** 移除 <style> 节点 */
@@ -430,30 +336,24 @@ function renderBlurHash(blurHashStr: string): void {
         (body) => body.prepend(container),
     );
 
-    // 异步解码并渲染（通常在 < 5ms 内完成）
-    import('blurhash')
-        .then(({ decode }) => {
-            const width = 32;
-            const height = 32;
-            try {
-                const pixels = decode(blurHashStr, width, height);
-                const canvas = document.createElement('canvas');
-                canvas.width = width;
-                canvas.height = height;
-                canvas.style.cssText = 'width:100%;height:100%;';
-                const ctx = canvas.getContext('2d');
-                if (ctx) {
-                    const imageData = new ImageData(new Uint8ClampedArray(pixels), width, height);
-                    ctx.putImageData(imageData, 0, 0);
-                    container.appendChild(canvas);
-                }
-            } catch {
-                // blurHash 无效，忽略
-            }
-        })
-        .catch(() => {
-            // blurhash 模块加载失败，忽略
-        });
+    // 32×32 解码不到 1ms，直接同步绘制
+    const width = 32;
+    const height = 32;
+    try {
+        const pixels = decode(blurHashStr, width, height);
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.style.cssText = 'width:100%;height:100%;';
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+            const imageData = new ImageData(new Uint8ClampedArray(pixels), width, height);
+            ctx.putImageData(imageData, 0, 0);
+            container.appendChild(canvas);
+        }
+    } catch {
+        // blurHash 无效，忽略
+    }
 }
 
 /** 淡出并移除 blurHash 占位层 */

@@ -22,9 +22,12 @@ import { SortableContext, useSortable } from '@dnd-kit/sortable';
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { tinykeys } from 'tinykeys';
 import { useTranslation } from 'react-i18next';
+import { ArrowUp, ArrowDown } from 'lucide-react';
 import { cn } from '@common/cn';
-import { RequestStatus } from '@common/constant';
-import { ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
+import { QUALITY_I18N_KEYS, RequestStatus } from '@common/constant';
+import formatAudioFormat from '@common/formatAudioFormat';
+import type { IAudioFormat } from '@appTypes/infra/localMusic';
+import downloadManager from '@infra/downloadManager/renderer';
 import { useCurrentMusic } from '../../../core/trackPlayer/hooks';
 import { ListFooter } from '../../ui/ListFooter';
 import { StatusPlaceholder } from '../../ui/StatusPlaceholder';
@@ -33,18 +36,31 @@ import { isSameMedia } from '@common/mediaKey';
 import formatDuration from '@common/formatDuration';
 import appConfig from '@infra/appConfig/renderer';
 import trackPlayer from '../../../core/trackPlayer';
+import { syncKV } from '@renderer/common/kvStore';
 
 // ────────────────────────────────────────────────────────────────────────────
 // Types
 // ────────────────────────────────────────────────────────────────────────────
 
 /** 可通过 hideColumns 隐藏的列 key */
-export type HideableColumn = 'index' | 'artist' | 'album' | 'platform' | 'duration';
+export type HideableColumn = 'index' | 'artist' | 'album' | 'platform' | 'duration' | 'quality';
 
-/** 排序列及方向 */
-interface SortState {
-    columnId: string;
-    direction: 'asc' | 'desc';
+/** 可排序的列 key */
+export type SortableColumn = 'title' | 'artist' | 'album' | 'duration';
+
+/** 排序方向 */
+export type SortDirection = 'asc' | 'desc';
+
+const SORTABLE_COLUMNS: readonly SortableColumn[] = ['title', 'artist', 'album', 'duration'];
+
+/** 读取持久化的排序状态，列名不合法时视为未排序 */
+function readSortState(key?: 'localMusic.sort'): {
+    column: SortableColumn | null;
+    direction: SortDirection;
+} {
+    const saved = key ? syncKV.get(key) : null;
+    const column = SORTABLE_COLUMNS.find((c) => c === saved?.column) ?? null;
+    return { column, direction: saved?.direction === 'desc' ? 'desc' : 'asc' };
 }
 
 /** 行交互事件的上下文信息 */
@@ -90,8 +106,6 @@ export interface SongTableProps {
     // ── 拖拽排序 ──
     /** 是否启用拖拽排序（整行可拖） @default false */
     enableDragSort?: boolean;
-    /** 是否启用表头点击排序（标题/歌手/专辑列可点击排序） @default false */
-    enableSort?: boolean;
     /**
      * 拖拽完成回调 — 支持多选批量拖拽。
      *
@@ -136,6 +150,15 @@ export interface SongTableProps {
     /** 需要隐藏的列（标题列不可隐藏） */
     hideColumns?: HideableColumn[];
 
+    /** 显示音质列（本地歌显示编码参数，已下载歌显示下载音质） @default false */
+    showQuality?: boolean;
+
+    // ── 列排序 ──
+    /** 是否启用点击列标题排序 @default false */
+    enableSort?: boolean;
+    /** 传入时持久化排序状态，重新进入页面后保持 */
+    sortStorageKey?: 'localMusic.sort';
+
     /** 外部滚动容器元素（不传则自动查找 .l-app-shell__content 或回退到 window） */
     scrollParent?: HTMLElement;
     /** 额外 className */
@@ -152,6 +175,7 @@ interface InternalColumn {
     width?: number | string;
     align?: 'left' | 'center' | 'right';
     cellClassName?: string;
+    sortable?: boolean;
     render: (item: IMusic.IMusicItemBase, index: number) => ReactNode;
 }
 
@@ -185,6 +209,7 @@ interface DraggableTableRowProps {
     className?: string;
     style?: React.CSSProperties;
     children?: ReactNode;
+
     [key: string]: any;
 }
 
@@ -307,7 +332,6 @@ export function SongTable({
     onSelectionChange,
     enableDragSort = false,
     onDragSortEnd,
-    enableSort = false,
     doubleClickBehavior,
     onRowClick: externalOnRowClick,
     onRowDoubleClick: externalOnRowDoubleClick,
@@ -317,13 +341,15 @@ export function SongTable({
     statusColumnWidth = 72,
     showActiveIndicator = true,
     hideColumns = appConfig.getConfigByKey('normal.musicListHideColumns'),
+    enableSort = false,
+    sortStorageKey,
+    showQuality = false,
     scrollParent: externalScrollParent,
     className,
 }: SongTableProps) {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const currentMusic = useCurrentMusic();
     const [containerEl, setContainerEl] = useState<HTMLDivElement | null>(null);
-    const [sortState, setSortState] = useState<SortState | null>(null);
     const virtuosoRef = useRef<TableVirtuosoHandle>(null);
 
     const scrollParent = useMemo(() => {
@@ -353,6 +379,8 @@ export function SongTable({
 
     // ── 频繁变化值存入 ref，避免 virtuosoComponents 依赖频繁重建 ──
     const dataRef = useRef(data);
+    // dataRef.current 在 sortedData 计算后更新为排序结果
+
     const selectedIdsRef = useRef(selectedIds);
     selectedIdsRef.current = selectedIds;
     const currentMusicRef = useRef(currentMusic);
@@ -369,8 +397,6 @@ export function SongTable({
     const statusColumnRef = useRef(statusColumn);
     statusColumnRef.current = statusColumn;
     const hasStatusColumn = !!statusColumn;
-    const originalDataRef = useRef(data);
-    originalDataRef.current = data;
 
     // ── 多选拖拽状态 ──
     const [activeDragId, setActiveDragId] = useState<string | null>(null);
@@ -383,49 +409,6 @@ export function SongTable({
     // 行 DOM 被销毁重建后浏览器无法在同一元素上触发 dblclick。
     const hideColumnsKey = (hideColumns ?? []).join(',');
     const hideSet = useMemo(() => new Set(hideColumns ?? []), [hideColumnsKey]);
-
-    // ── 排序比较函数 ──
-    const getSortValue = useCallback(
-        (item: IMusic.IMusicItemBase, colId: string): string | number => {
-            switch (colId) {
-                case 'title':
-                    return item.title ?? '';
-                case 'artist':
-                    return item.artist ?? '';
-                case 'album':
-                    return item.album ?? '';
-                case 'duration':
-                    return item.duration ?? 0;
-                case 'platform':
-                    return item.platform ?? '';
-                default:
-                    return '';
-            }
-        },
-        [],
-    );
-
-    // ── 排序后的数据 ──
-    const sortedData = useMemo(() => {
-        if (!enableSort || !sortState) return data;
-        const { columnId, direction } = sortState;
-        return [...data].sort((a, b) => {
-            const va = getSortValue(a, columnId);
-            const vb = getSortValue(b, columnId);
-            if (typeof va === 'number' && typeof vb === 'number') {
-                return direction === 'asc' ? va - vb : vb - va;
-            }
-            const sa = String(va).toLowerCase();
-            const sb = String(vb).toLowerCase();
-            const cmp = sa.localeCompare(sb, undefined, { numeric: true });
-            return direction === 'asc' ? cmp : -cmp;
-        });
-    }, [data, enableSort, sortState, getSortValue]);
-
-    // 同步 dataRef：当 enableSort 时指向排序后数据，确保双击播放、右键菜单等
-    // 操作使用的 dataRef.current 与 Virtuoso 渲染的 item 一致，
-    // 避免 playMusicWithReplaceQueue 时队列与 startItem 索引不匹配的问题。
-    dataRef.current = enableSort ? sortedData : data;
 
     const columns = useMemo<InternalColumn[]>(() => {
         const cols: InternalColumn[] = [];
@@ -446,6 +429,7 @@ export function SongTable({
             id: 'title',
             header: t('media.title'),
             cellClassName: 'song-table__cell--title',
+            sortable: enableSort,
             render: (item) => item.title,
         });
 
@@ -454,6 +438,7 @@ export function SongTable({
                 id: 'artist',
                 header: t('media.artist'),
                 width: '18%',
+                sortable: enableSort,
                 render: (item) => item.artist,
             });
         }
@@ -463,6 +448,7 @@ export function SongTable({
                 id: 'album',
                 header: t('media.album'),
                 width: '16%',
+                sortable: enableSort,
                 render: (item) => item.album ?? '',
             });
         }
@@ -474,7 +460,24 @@ export function SongTable({
                 width: 80,
                 align: 'right',
                 cellClassName: 'song-table__cell--duration',
+                sortable: enableSort,
                 render: (item) => formatDuration(item.duration),
+            });
+        }
+
+        if (showQuality && !hideSet.has('quality')) {
+            cols.push({
+                id: 'quality',
+                header: t('media.quality'),
+                width: 150,
+                cellClassName: 'song-table__cell--quality',
+                render: (item) => {
+                    const format = (item as IMusic.IMusicItem).audioFormat as
+                        IAudioFormat | undefined;
+                    if (format) return formatAudioFormat(format);
+                    const downloaded = downloadManager.isDownloaded(item);
+                    return downloaded ? t(QUALITY_I18N_KEYS[downloaded.quality]) : '-';
+                },
             });
         }
 
@@ -490,7 +493,87 @@ export function SongTable({
         }
 
         return cols;
-    }, [hideSet, t]);
+    }, [hideSet, t, enableSort, showQuality]);
+
+    // ── 列排序状态 ──
+    const [sortState, setSortState] = useState<{
+        column: SortableColumn | null;
+        direction: SortDirection;
+    }>(() => readSortState(sortStorageKey));
+    useEffect(() => {
+        if (sortStorageKey) syncKV.set(sortStorageKey, sortState);
+    }, [sortStorageKey, sortState]);
+    const sortColumn = sortState.column;
+    const sortDirection = sortState.direction;
+    const sortColumnRef = useRef(sortColumn);
+    sortColumnRef.current = sortColumn;
+
+    const handleHeaderClick = useCallback((colId: string) => {
+        const col = colId as SortableColumn;
+        setSortState((prev) => {
+            if (prev.column !== col) {
+                return { column: col, direction: 'asc' };
+            }
+            if (prev.direction === 'asc') {
+                return { column: col, direction: 'desc' };
+            }
+            // desc → 无排序
+            return { column: null, direction: 'asc' };
+        });
+    }, []);
+
+    // ── 排序比较器（缓存 Intl.Collator） ──
+    const collator = useMemo(
+        () => new Intl.Collator(i18n.language, { sensitivity: 'base' }),
+        [i18n.language],
+    );
+
+    // ── 排序后数据 ──
+    const sortedData = useMemo(() => {
+        if (!enableSort || !sortColumn) return data;
+
+        const dir = sortDirection === 'asc' ? 1 : -1;
+
+        return [...data].sort((a, b) => {
+            let result: number;
+            switch (sortColumn) {
+                case 'title':
+                    result = collator.compare(a.title ?? '', b.title ?? '');
+                    break;
+                case 'artist': {
+                    const aVal = a.artist ?? '';
+                    const bVal = b.artist ?? '';
+                    // 空值置底（不受排序方向影响）
+                    if (!aVal && bVal) return 1;
+                    if (aVal && !bVal) return -1;
+                    result = collator.compare(aVal, bVal);
+                    break;
+                }
+                case 'album': {
+                    const aVal = a.album ?? '';
+                    const bVal = b.album ?? '';
+                    if (!aVal && bVal) return 1;
+                    if (aVal && !bVal) return -1;
+                    result = collator.compare(aVal, bVal);
+                    break;
+                }
+                case 'duration': {
+                    const aDur = a.duration ?? 0;
+                    const bDur = b.duration ?? 0;
+                    // 0/null 置底
+                    if (!aDur && bDur) return 1;
+                    if (aDur && !bDur) return -1;
+                    result = aDur - bDur;
+                    break;
+                }
+                default:
+                    result = 0;
+            }
+            return result * dir;
+        });
+    }, [data, enableSort, sortColumn, sortDirection, collator]);
+
+    dataRef.current = sortedData;
 
     // ── colgroup（控制列宽） ──
     const colGroup = useMemo(
@@ -623,7 +706,7 @@ export function SongTable({
 
     // ── DnD ──
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
-    const sortableIds = useMemo(() => data.map((d) => d.id), [data]);
+    const sortableIds = useMemo(() => sortedData.map((d) => d.id), [sortedData]);
 
     const handleDragStart = useCallback(
         (event: DragStartEvent) => {
@@ -670,8 +753,8 @@ export function SongTable({
     // 当前拖拽项信息（DragOverlay 使用）
     const activeDragItem = useMemo(() => {
         if (!activeDragId) return null;
-        return data.find((d) => d.id === activeDragId) ?? null;
-    }, [activeDragId, data]);
+        return sortedData.find((d) => d.id === activeDragId) ?? null;
+    }, [activeDragId, sortedData]);
 
     // ── 加载更多 ──
     const handleEndReached = useCallback(() => {
@@ -680,22 +763,8 @@ export function SongTable({
     }, [onLoadMore]);
 
     // ── Virtuoso: 表头 ──
-    // ── 表头点击排序处理 ──
-    const handleHeaderClick = useCallback(
-        (colId: string) => {
-            if (!enableSort) return;
-            setSortState((prev) => {
-                if (prev?.columnId === colId) {
-                    return {
-                        columnId: colId,
-                        direction: prev.direction === 'asc' ? 'desc' : 'asc',
-                    };
-                }
-                return { columnId: colId, direction: 'asc' };
-            });
-        },
-        [enableSort],
-    );
+    const handleHeaderClickRef = useRef(handleHeaderClick);
+    handleHeaderClickRef.current = handleHeaderClick;
 
     const fixedHeaderContent = useCallback(
         () => (
@@ -706,43 +775,31 @@ export function SongTable({
                     </th>
                 )}
                 {columns.map((col) => {
-                    const isSortable = enableSort && col.id !== 'index' && col.id !== 'duration';
-                    const isActiveSort = sortState?.columnId === col.id;
+                    const isSorting = sortColumn === col.id;
+                    const dir = isSorting ? sortDirection : null;
                     return (
                         <th
                             key={col.id}
                             className={cn(
                                 'song-table__header-cell',
                                 col.align && `song-table__header-cell--${col.align}`,
-                                isSortable && 'song-table__header-cell--sortable',
-                                isActiveSort && 'song-table__header-cell--sort-active',
+                                col.sortable && 'is-sortable',
+                                isSorting && 'is-sorting',
                             )}
-                            onClick={isSortable ? () => handleHeaderClick(col.id) : undefined}
-                            role={isSortable ? 'button' : undefined}
-                            tabIndex={isSortable ? 0 : undefined}
-                            onKeyDown={
-                                isSortable
-                                    ? (e: React.KeyboardEvent) => {
-                                          if (e.key === 'Enter' || e.key === ' ') {
-                                              e.preventDefault();
-                                              handleHeaderClick(col.id);
-                                          }
-                                      }
+                            onClick={
+                                col.sortable
+                                    ? () => handleHeaderClickRef.current(col.id)
                                     : undefined
                             }
                         >
                             <span className="song-table__header-label">
                                 {col.header}
-                                {isSortable && (
-                                    <span className="song-table__header-sort-icon">
-                                        {isActiveSort ? (
-                                            sortState!.direction === 'asc' ? (
-                                                <ArrowUp size={14} />
-                                            ) : (
-                                                <ArrowDown size={14} />
-                                            )
+                                {col.sortable && isSorting && (
+                                    <span className="song-table__sort-indicator">
+                                        {dir === 'asc' ? (
+                                            <ArrowUp size={12} />
                                         ) : (
-                                            <ArrowUpDown size={14} />
+                                            <ArrowDown size={12} />
                                         )}
                                     </span>
                                 )}
@@ -752,7 +809,7 @@ export function SongTable({
                 })}
             </tr>
         ),
-        [columns, hasStatusColumn, statusColumnHeader, enableSort, sortState, handleHeaderClick],
+        [columns, hasStatusColumn, statusColumnHeader, sortColumn, sortDirection],
     );
 
     // ── Virtuoso: 单元格内容 ──
@@ -847,7 +904,7 @@ export function SongTable({
                         id={item.id}
                         isActive={isActive}
                         isSelected={isSelected}
-                        isDragEnabled
+                        isDragEnabled={!sortColumnRef.current}
                         isDragGhost={isDragGhost}
                         rowHeight={rowHeight}
                         onClick={onClick}
@@ -928,7 +985,7 @@ export function SongTable({
         >
             <TableVirtuoso
                 ref={virtuosoRef}
-                data={enableSort ? sortedData : data}
+                data={sortedData}
                 customScrollParent={scrollParent}
                 useWindowScroll={!scrollParent}
                 fixedHeaderContent={fixedHeaderContent}

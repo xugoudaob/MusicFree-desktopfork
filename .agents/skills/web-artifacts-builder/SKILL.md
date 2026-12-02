@@ -18,7 +18,8 @@ To build powerful frontend claude.ai artifacts, follow these steps:
 
 ## Design & Style Guidelines
 
-VERY IMPORTANT: To avoid what is often referred to as "AI slop", avoid using excessive centered layouts, purple gradients, uniform rounded corners, and Inter font.
+VERY IMPORTANT: To avoid what is often referred to as "AI slop", avoid using excessive centered layouts, purple
+gradients, uniform rounded corners, and Inter font.
 
 ## Quick Start
 
@@ -53,7 +54,8 @@ To bundle the React app into a single HTML artifact:
 bash scripts/bundle-artifact.sh
 ```
 
-This creates `bundle.html` - a self-contained artifact with all JavaScript, CSS, and dependencies inlined. This file can be directly shared in Claude conversations as an artifact.
+This creates `bundle.html` - a self-contained artifact with all JavaScript, CSS, and dependencies inlined. This file can
+be directly shared in Claude conversations as an artifact.
 
 **Requirements**: Your project must have an `index.html` in the root directory.
 
@@ -72,7 +74,9 @@ Finally, share the bundled HTML file in conversation with the user so they can v
 
 Note: This is a completely optional step. Only perform if necessary or requested.
 
-To test/visualize the artifact, use available tools (including other Skills or built-in tools like Playwright or Puppeteer). In general, avoid testing the artifact upfront as it adds latency between the request and when the finished artifact can be seen. Test later, after presenting the artifact, if requested or if issues arise.
+To test/visualize the artifact, use available tools (including other Skills or built-in tools like Playwright or
+Puppeteer). In general, avoid testing the artifact upfront as it adds latency between the request and when the finished
+artifact can be seen. Test later, after presenting the artifact, if requested or if issues arise.
 
 ## Reference
 

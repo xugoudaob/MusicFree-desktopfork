@@ -100,9 +100,8 @@ class AppTray {
 
         if (this.nativeTrayMenu) {
             // Native 模式：手动处理右键事件
-            // 看看不加问号有没有什么大问题
             tray.on('right-click', (_event) => {
-                this.nativeTrayMenu.showAt();
+                this.nativeTrayMenu!.showAt();
             });
         }
 
@@ -168,16 +167,9 @@ class AppTray {
     }
 
     /** 释放原生托盘菜单资源 */
-    /** https://github.com/xugoudaob/MusicFree-desktopfork/issues/3
-     *  试着修正一下
-     * */
     public dispose(): void {
         this.nativeTrayMenu?.destroy();
         this.nativeTrayMenu = null;
-        if (this.tray && !this.tray.isDestroyed()) {
-            this.tray.destroy();
-        }
-        this.tray = null;
     }
 
     // ─── 菜单刷新调度 ───
@@ -375,11 +367,7 @@ class AppTray {
             label: i18n.t('settings.title'),
             click: () => {
                 this.windowManager.showWindow('main');
-                // 延迟导航：从最小化恢复后 GPU compositor 需要时间重建，
-                // 立即导航可能因 compositor surface 就绪前渲染请求导致白屏。
-                setImmediate(() => {
-                    appSync.sendCommand('navigate', 'setting');
-                });
+                appSync.sendCommand('navigate', 'setting');
             },
         });
 
@@ -397,6 +385,23 @@ class AppTray {
 
     // ─── macOS 应用菜单 ───
 
+    /** Cmd+W：与各窗口自身的关闭按钮一致，不直接销毁窗口 */
+    private closeFocusedWindow(): void {
+        const focused = BrowserWindow.getFocusedWindow();
+        if (!focused) return;
+        if (focused === this.windowManager.__getWindowUnsafe('main')) {
+            if (appConfig.getConfigByKey('normal.closeBehavior') === 'exit_app') {
+                app.quit();
+            } else {
+                this.windowManager.hideWindow('main');
+            }
+        } else if (focused === this.windowManager.__getWindowUnsafe('minimode')) {
+            this.windowManager.exitMinimode();
+        } else if (focused === this.windowManager.__getWindowUnsafe('lyric')) {
+            appConfig.setConfig({ 'lyric.enableDesktopLyric': false });
+        }
+    }
+
     private setupApplicationMenu(): void {
         if (process.platform === 'darwin') {
             Menu.setApplicationMenu(
@@ -408,11 +413,10 @@ class AppTray {
                                 label: i18n.t('common.about'),
                                 role: 'about',
                             },
+                            { type: 'separator' },
                             {
                                 label: i18n.t('common.exit'),
-                                click() {
-                                    app.quit();
-                                },
+                                role: 'quit',
                             },
                         ],
                     },
@@ -450,6 +454,21 @@ class AppTray {
                                 label: i18n.t('common.select_all'),
                                 accelerator: 'Command+A',
                                 role: 'selectAll',
+                            },
+                        ],
+                    },
+                    {
+                        label: i18n.t('common.window'),
+                        role: 'window',
+                        submenu: [
+                            {
+                                label: i18n.t('app.minimize'),
+                                role: 'minimize',
+                            },
+                            {
+                                label: i18n.t('common.close'),
+                                accelerator: 'Command+W',
+                                click: () => this.closeFocusedWindow(),
                             },
                         ],
                     },

@@ -18,13 +18,9 @@ const mod = {
     syncScanFolders: (folderPaths: string[]) =>
         ipcRenderer.invoke(IPC.SYNC_SCAN_FOLDERS, folderPaths),
 
-    // ─── 删除（删文件 + 删记录） ───
+    // ─── 删除 ───
     deleteItems: (musicBases: IMedia.IMediaBase[]): Promise<void> =>
         ipcRenderer.invoke(IPC.DELETE_ITEMS, musicBases),
-
-    // ─── 仅从本地库移除（删记录、不删文件） ───
-    removeLibraryItems: (musicBases: IMedia.IMediaBase[]): Promise<void> =>
-        ipcRenderer.invoke(IPC.REMOVE_LIBRARY_ITEMS, musicBases),
 
     // ─── 事件监听 ───
     onLibraryChanged: (cb: () => void): (() => void) => {
@@ -47,8 +43,10 @@ const mod = {
     updateMusicItemMetadata: (
         filePath: string,
         meta: { title: string; artist: string; album: string },
-    ): Promise<{ fileTagWritten: boolean; tagWarning: string | null }> =>
+    ): Promise<{ fileTagWritten: boolean }> =>
         ipcRenderer.invoke(IPC.UPDATE_MUSIC_ITEM, filePath, meta),
+    canWriteTags: (filePath: string): Promise<boolean> =>
+        ipcRenderer.invoke(IPC.CAN_WRITE_TAGS, filePath),
 };
 
 contextBridge.exposeInMainWorld(CONTEXT_BRIDGE_KEY, mod);

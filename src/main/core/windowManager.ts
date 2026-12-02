@@ -83,6 +83,15 @@ function normalizeWindowPosition(win: BrowserWindow, position: { x: number; y: n
     return needCorrection;
 }
 
+/** Linux 上无边框窗口保持直角（Electron 43 起 Linux 也默认圆角）；其余平台沿用默认值 */
+const FRAMELESS_ROUNDED_CORNERS = process.platform !== 'linux';
+
+// ─── 主窗口尺寸常量 ───
+
+/** 主窗口最小尺寸：宽度受播放栏控件限制，低于 1080 时右侧按钮被挤出 */
+const MAIN_MIN_WIDTH = 1080;
+const MAIN_MIN_HEIGHT = 600;
+
 // ─── 歌词窗口尺寸常量（与旧版保持一致） ───
 
 const LYRIC_MIN_WIDTH = 920;
@@ -99,16 +108,25 @@ function evaluateLyricHeight(fontSize?: number): number {
 const MINIMODE_WIDTH = 420;
 const MINIMODE_HEIGHT = 120;
 
-// ─── 模块级退出标记（与 app lifecycle 同步） ───
-let isQuitting = false;
-
 // ─── WindowManager 实现 ───
 
 class WindowManager implements IWindowManager {
     private windows = new Map<WindowType, BrowserWindow>();
     private ee = new EventEmitter();
+    private _isQuitting = false;
 
     constructor() {
+        // app.quit() 触发 before-quit，标记真正退出，让 close handler 放行
+        app.on('before-quit', () => {
+            this._isQuitting = true;
+
+            // 先隐藏所有窗口再让它们关闭：关闭时页面先卸载，原生窗口要等卸载完才销毁，
+            // 这期间会露出白色底色（macOS 上明显，表现为退出前先白屏）
+            for (const win of this.windows.values()) {
+                if (!win.isDestroyed()) win.hide();
+            }
+        });
+
         // ─── Config 驱动窗口：config 是唯一控制源 ───
         appConfig.onConfigUpdated((patch) => {
             if ('lyric.enableDesktopLyric' in patch) {
@@ -138,6 +156,9 @@ class WindowManager implements IWindowManager {
     }
 
     public showWindow(windowType: WindowType): void {
+        // 退出过程中不再显示或新建窗口（Dock 点击、托盘、二次启动都会走到这里）
+        if (this._isQuitting) return;
+
         // 互斥逻辑：主窗口和迷你模式不同时显示
         if (windowType === 'main') {
             this.closeWindow('minimode');
@@ -149,14 +170,6 @@ class WindowManager implements IWindowManager {
         if (!win || win.isDestroyed()) {
             this.ensureWindow(windowType);
             return;
-        }
-
-        // 恢复显示时校正位置，防止缩到屏幕边缘
-        if (windowType === 'minimode') {
-            const pos = { ...win.getBounds() };
-            if (normalizeWindowPosition(win, pos)) {
-                appConfig.setConfig({ 'private.minimodeWindowPosition': pos });
-            }
         }
 
         if (win.isMinimized()) {
@@ -173,10 +186,21 @@ class WindowManager implements IWindowManager {
         }
     }
 
+    public createHiddenMainWindow(): void {
+        if (this.isWindowExist('main')) return;
+        this.createMainWindow(false);
+    }
+
     public hideWindow(windowType: WindowType): void {
         const win = this.windows.get(windowType);
         if (!win || win.isDestroyed()) return;
-        win.hide();
+        // [Windows] 对已最小化的主窗口调用 hide() 会导致之后 restore() 白屏（原因见 close 事件处理），
+        // 此时保持最小化并隐藏任务栏按钮（如收起到托盘后从托盘进入迷你模式）
+        if (windowType === 'main' && process.platform === 'win32' && win.isMinimized()) {
+            win.setSkipTaskbar(true);
+        } else {
+            win.hide();
+        }
     }
 
     public toggleWindow(windowType: WindowType): void {
@@ -336,7 +360,7 @@ class WindowManager implements IWindowManager {
 
     /**************************** Main Window ***************************/
 
-    private createMainWindow(): void {
+    private createMainWindow(show = true): void {
         // 清理旧窗口
         const old = this.windows.get('main');
         if (old) {
@@ -349,23 +373,23 @@ class WindowManager implements IWindowManager {
         }
 
         const initSize = appConfig.getConfigByKey('private.mainWindowSize');
+        // 不超过主显示器工作区：小屏或高缩放下（如 1366×768、1080p@150%）默认尺寸会超出屏幕
+        const { workAreaSize } = screen.getPrimaryDisplay();
 
         const mainWindow = new BrowserWindow({
-            height: initSize?.height ?? 860,
-            width: initSize?.width ?? 1290,
-            title: 'MusicFree',
-            minHeight: 760,
-            minWidth: 1080,
+            height: Math.min(initSize?.height ?? 860, workAreaSize.height),
+            width: Math.min(initSize?.width ?? 1290, workAreaSize.width),
+            minHeight: MAIN_MIN_HEIGHT,
+            minWidth: MAIN_MIN_WIDTH,
+            show,
             webPreferences: {
                 preload: MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY,
-                nodeIntegration: true,
-                nodeIntegrationInWorker: true,
+                nodeIntegration: false,
                 webSecurity: false,
                 sandbox: false,
-                webviewTag: true,
-                backgroundThrottling: false,
             },
             frame: false,
+            roundedCorners: FRAMELESS_ROUNDED_CORNERS,
             icon: nativeImage.createFromPath(getLogoPath()),
         });
 
@@ -417,19 +441,20 @@ class WindowManager implements IWindowManager {
             }
         });
 
-        // before-quit 只注册一次，用模块级标记
-        const beforeQuitHandler = () => {
-            isQuitting = true;
-        };
-        app.on('before-quit', beforeQuitHandler);
-
-        // 关闭行为: 最小化到托盘（仅非主动退出时生效）
-        // 参考 xugoudaob fork #412: Windows 上 minimize 后再 hide() 会导致 Chromium GPU
-        // compositor surface 被释放，restore() 时窗口框正常但渲染空白。
-        // 改用 minimize() + setSkipTaskbar(true)，让窗口保持最小化状态。
+        // 关闭行为: 最小化到托盘（真正退出时不拦截）
         mainWindow.on('close', (e) => {
-            if (!isQuitting && appConfig.getConfigByKey('normal.closeBehavior') === 'minimize') {
+            if (
+                !this._isQuitting &&
+                appConfig.getConfigByKey('normal.closeBehavior') === 'minimize'
+            ) {
                 e.preventDefault();
+
+                // https://github.com/maotoumao/MusicFreeDesktop/issues/412
+                // [Windows] 不用 hide() —— 在 Windows 上 hide() 一个 minimized 窗口会
+                // 让 Chromium GPU compositor surface 被释放，restore() 时无法重建，
+                // 表现为窗口框正常但内容空白（典型路径：最小化 → 缩略图 X → 托盘恢复）。
+                // 改为 minimize()+setSkipTaskbar(true)，让窗口始终停留在 minimized
+                // 状态，restore() 能正确从 minimized 恢复。
                 if (process.platform === 'win32') {
                     if (!mainWindow.isMinimized()) {
                         mainWindow.minimize();
@@ -438,6 +463,11 @@ class WindowManager implements IWindowManager {
                 } else {
                     mainWindow.hide();
                 }
+            } else {
+                // 窗口确定要关闭：先隐藏，避免页面卸载期间露出白底。
+                // 退出流程已在 before-quit 隐藏过；这里覆盖 Windows/Linux 上 Alt+F4、
+                // 任务栏「关闭窗口」等先关窗口再退出的路径
+                mainWindow.hide();
             }
         });
 
@@ -462,7 +492,7 @@ class WindowManager implements IWindowManager {
             transparent: true,
             webPreferences: {
                 preload: LYRIC_WINDOW_PRELOAD_WEBPACK_ENTRY,
-                nodeIntegration: true,
+                nodeIntegration: false,
                 webSecurity: false,
                 sandbox: false,
             },
@@ -471,6 +501,7 @@ class WindowManager implements IWindowManager {
             maxHeight: LYRIC_MAX_HEIGHT,
             resizable: true,
             frame: false,
+            roundedCorners: FRAMELESS_ROUNDED_CORNERS,
             thickFrame: true,
             skipTaskbar: true,
             alwaysOnTop: appConfig.getConfigByKey('lyric.alwaysOnTop') ?? true,
@@ -595,24 +626,23 @@ class WindowManager implements IWindowManager {
     /**************************** MiniMode Window ***************************/
 
     private createMiniModeWindow(): void {
-        // 无坐标创建（传 x/y 在某些平台上不可靠，ready-to-show 后 setPosition）
-        const primary = screen.getPrimaryDisplay();
-        const { x: wX, y: wY, width: wW, height: wH } = primary.workArea;
-        const centerX = Math.round(wX + (wW - MINIMODE_WIDTH) / 2);
-        const centerY = Math.round(wY + (wH - MINIMODE_HEIGHT) / 2);
+        const initPosition = appConfig.getConfigByKey('private.minimodeWindowPosition');
 
         const miniWindow = new BrowserWindow({
             height: MINIMODE_HEIGHT,
             width: MINIMODE_WIDTH,
-            center: false,
+            x: initPosition?.x,
+            y: initPosition?.y,
             webPreferences: {
                 preload: MINIMODE_WINDOW_PRELOAD_WEBPACK_ENTRY,
-                nodeIntegration: true,
+                nodeIntegration: false,
                 webSecurity: false,
                 sandbox: false,
             },
+            transparent: true,
             resizable: false,
             frame: false,
+            roundedCorners: FRAMELESS_ROUNDED_CORNERS,
             skipTaskbar: true,
             alwaysOnTop: true,
             icon: nativeImage.createFromPath(getLogoPath()),
@@ -621,37 +651,11 @@ class WindowManager implements IWindowManager {
         // 加载迷你模式页面
         miniWindow.loadURL(MINIMODE_WINDOW_WEBPACK_ENTRY);
 
-        miniWindow.once('ready-to-show', () => {
-            // 开发模式打开 devtools
-            if (!app.isPackaged) {
+        if (!app.isPackaged) {
+            miniWindow.on('ready-to-show', () => {
                 miniWindow.webContents.openDevTools();
-            }
-
-            // 恢复保存过的位置，或居中
-            const savedPosition = appConfig.getConfigByKey('private.minimodeWindowPosition');
-            if (
-                savedPosition &&
-                typeof savedPosition.x === 'number' &&
-                typeof savedPosition.y === 'number'
-            ) {
-                const displays = screen.getAllDisplays();
-                const isVisible = displays.some((d) => {
-                    const { x: dx, y: dy, width: dw, height: dh } = d.workArea;
-                    return (
-                        savedPosition.x >= dx - MINIMODE_WIDTH + 20 &&
-                        savedPosition.x <= dx + dw - 20 &&
-                        savedPosition.y >= dy - MINIMODE_HEIGHT + 20 &&
-                        savedPosition.y <= dy + dh - 20
-                    );
-                });
-                if (isVisible) {
-                    miniWindow.setBounds({ x: savedPosition.x, y: savedPosition.y });
-                    return;
-                }
-            }
-            // 居中
-            miniWindow.setPosition(centerX, centerY);
-        });
+            });
+        }
 
         // 拖拽支持
         windowDrag.setWindowDraggable(miniWindow, {
@@ -664,9 +668,14 @@ class WindowManager implements IWindowManager {
             },
         });
 
-        // 关闭迷你模式时同步设置，避免下次启动又弹出来
-        miniWindow.on('close', () => {
-            appConfig.setConfig({ 'private.minimode': false });
+        // 初始化位置归一化
+        miniWindow.once('ready-to-show', () => {
+            const pos = initPosition
+                ? { ...initPosition }
+                : { x: miniWindow.getBounds().x, y: miniWindow.getBounds().y };
+            if (normalizeWindowPosition(miniWindow, pos)) {
+                appConfig.setConfig({ 'private.minimodeWindowPosition': pos });
+            }
         });
 
         this.registerWindow('minimode', miniWindow);

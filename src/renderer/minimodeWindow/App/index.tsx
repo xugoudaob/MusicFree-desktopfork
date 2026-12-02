@@ -64,8 +64,6 @@ export default function App() {
 
     // ─── 事件处理 ───
 
-    // ─── 事件处理 ───
-
     const handleShowMainWindow = useCallback(() => {
         systemUtil.exitMinimode();
     }, []);

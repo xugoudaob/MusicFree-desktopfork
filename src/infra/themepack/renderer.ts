@@ -11,8 +11,7 @@
  *   - `themePack.useInstalledThemePacks()` 在 React 中消费主题列表
  */
 import { useEffect } from 'react';
-import { atom, getDefaultStore } from 'jotai';
-import { useAtomValue } from 'jotai/react';
+import { atom, getDefaultStore , useAtomValue } from 'jotai';
 
 import type { IThemePack } from '@appTypes/infra/themepack';
 import { CONTEXT_BRIDGE_KEY } from './common/constant';
@@ -22,10 +21,15 @@ import { CONTEXT_BRIDGE_KEY } from './common/constant';
 /** preload 暴露的 API 接口契约 */
 interface IMod {
     initCurrentTheme(): Promise<IThemePack | null>;
+
     selectTheme(themePack: IThemePack | null): Promise<void>;
+
     loadAllThemePacks(): Promise<IThemePack[]>;
+
     installThemePack(mfthemePath: string): Promise<IThemePack | null>;
+
     installRemoteThemePack(remoteUrl: string): Promise<IThemePack | null>;
+
     uninstallThemePack(themePack: IThemePack): Promise<void>;
 }
 
@@ -46,6 +50,7 @@ const allThemePacksAtom = atom([] as IThemePack[]);
 class ThemePackRenderer {
     /** 首次加载的去重 Promise，避免多个组件同时 mount 时触发多次磁盘扫描 */
     private initialLoadPromise: Promise<IThemePack[]> | null = null;
+
     /**
      * 初始化 ThemePack 模块。
      * 应在 React 应用入口调用一次。
@@ -54,10 +59,6 @@ class ThemePackRenderer {
     public async setup(): Promise<void> {
         const themePack = await mod.initCurrentTheme();
         defaultStore.set(currentThemePackAtom, themePack);
-        if (themePack) {
-            const isLight = /light/i.test(themePack.name) || /light/i.test(themePack.path);
-            document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
-        }
     }
 
     /**
@@ -66,10 +67,6 @@ class ThemePackRenderer {
     public async selectTheme(themePack: IThemePack | null): Promise<void> {
         await mod.selectTheme(themePack);
         defaultStore.set(currentThemePackAtom, themePack);
-        // 同步 color-scheme，使 CSS light-dark() 兜底生效
-        const isLight =
-            !themePack || /light/i.test(themePack.name) || /light/i.test(themePack.path);
-        document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
     }
 
     /**

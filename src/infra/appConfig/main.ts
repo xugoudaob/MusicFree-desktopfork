@@ -31,11 +31,12 @@ class AppConfig {
     /** 等待写入的最新内容（合并后只保留最新） */
     private pendingWrite: string | null = null;
 
+    private _configPath: string;
+
     public get configPath(): string {
         this._configPath ??= path.resolve(app.getPath('userData'), 'config.json');
         return this._configPath;
     }
-    private _configPath: string;
 
     public async setup(windowManager: IWindowManager) {
         this.windowManager = windowManager;

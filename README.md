@@ -24,18 +24,20 @@
 > 本项目基于 [AGPL 3.0](./LICENSE) 协议开源，使用此项目时请遵守开源协议。
 > 此外，希望你在使用代码时已了解以下额外说明：
 >
-> 1. 打包、二（或许是三？）次分发**请保留代码出处**：https://github.com/maotoumao/MusicFreeDesktop https://github.com/xugoudaob/MusicFree-desktopfork
+> 1. 打包、二（或许是三？）次分发**请保留代码出处
+     **：https://github.com/maotoumao/MusicFreeDesktop https://github.com/xugoudaob/MusicFree-desktopfork
 > 2. 请不要用于商业用途，合法合规使用代码；3.如果开源协议变更，将在上游 Github 仓库更新，不另行通知。
 
 ---
 
 ## 原readme以外的另行说明
 
-这里的版本fork的是dev版，使用v1.0.0beta4的源码进行二次创作
+这里的版本fork的~~是dev~~目前是master版，使用v1.0.0的源码进行二次创作
 **代码出处**：https://github.com/maotoumao/MusicFreeDesktop/tree/dev \
 我自己实在是受不了还未更新的版本（~~从三月等到了五月~~ ~~从六月到九月~~好了现在到十月了），自行做了一些更改
 上游版本更新会尽快合并。。。（或许吧...） \
-新版的release会自带**即拆即用**的zip压缩包（分成windows和linux版，或许mac也可以有压缩包？）（我试过直接覆盖替换v1.0.0beta4的文件，结果可行，但不保证**卸载功能**可行） \
+新版的release会自带**即拆即用**的zip压缩包（分成windows和linux版，或许mac也可以有压缩包？）（我试过直接覆盖替换v1.0.0beta4的文件，结果可行，但不保证
+**卸载功能**可行） \
 我自己没带MacOS的设备，故release优先发Windows系统的，至于Linux版可以保证提供x64版zip文件，debian系的随机版本打包deb包，至于其它的等我参悟一下yum的打包和Pacman之类的再说。
 对了，**这个**仓库**绝对不支持**arm64和armhf，具体讲就是arm windows和aarch64 linux甚至啥macos27以上之类的都不做支持
 还有一点，这里的代码几乎不可能会给上游交PR(毕竟与原版相比有了较大变化)
@@ -87,12 +89,12 @@ iscc release/build-windows.iss
 
 ### 常用命令(以pnpm为例)
 
-|       命令        | 说明       |
-| :---------------: | ---------- |
-|   `pnpm start`    | 启动应用   |
-|  `pnpm run dev`   | 开发模式   |
+|        命令         | 说明    |
+|:-----------------:|-------|
+|   `pnpm start`    | 启动应用  |
+|  `pnpm run dev`   | 开发模式  |
 |  `pnpm run make`  | 构建安装包 |
-|  `pnpm run lint`  | 代码检查   |
+|  `pnpm run lint`  | 代码检查  |
 | `pnpm run format` | 代码格式化 |
 
 ## 简介
@@ -105,7 +107,9 @@ iscc release/build-windows.iss
 
 ## 特性
 
-- 插件化：本软件仅仅是一个播放器，本身**并不集成**任何平台的任何音源，所有的搜索、播放、歌单导入等功能全部基于**插件**。这也就意味着，**只要可以在互联网上搜索到的音源，只要有对应的插件，你都可以使用本软件进行搜索、播放等功能。** 关于插件的详细说明请参考 [安卓版 Readme 的插件部分](https://github.com/maotoumao/MusicFree#%E6%8F%92%E4%BB%B6)。
+- 插件化：本软件仅仅是一个播放器，本身**并不集成**任何平台的任何音源，所有的搜索、播放、歌单导入等功能全部基于**插件**
+  。这也就意味着，**只要可以在互联网上搜索到的音源，只要有对应的插件，你都可以使用本软件进行搜索、播放等功能。**
+  关于插件的详细说明请参考 [安卓版 Readme 的插件部分](https://github.com/maotoumao/MusicFree#%E6%8F%92%E4%BB%B6)。
 
 - 插件支持的功能：搜索（音乐、专辑、作者、歌单）、播放、查看专辑、查看作者详细信息、导入单曲、导入歌单、获取歌词等。
 
@@ -118,9 +122,12 @@ iscc release/build-windows.iss
 ## 插件
 
 插件协议和安卓版完全相同。
-**插件支持的功能**：搜索（音乐、专辑、作者、歌单）、播放、查看专辑、查看作者详情、导入单曲、导入歌单、获取歌词、排行榜、推荐歌单、歌曲评论、多音质切换（标准 / 高品 / 超品 / 无损）。
+**插件支持的功能**
+：搜索（音乐、专辑、作者、歌单）、播放、查看专辑、查看作者详情、导入单曲、导入歌单、获取歌词、排行榜、推荐歌单、歌曲评论、多音质切换（标准 /
+高品 / 超品 / 无损）。
 
-[示例插件仓库](https://github.com/maotoumao/MusicFreePlugins)，你可以根据[插件开发文档](https://musicfree.catcat.work/plugin/introduction.html) 开发适配于任意音源的插件。
+[示例插件仓库](https://github.com/maotoumao/MusicFreePlugins)
+，你可以根据[插件开发文档](https://musicfree.catcat.work/plugin/introduction.html) 开发适配于任意音源的插件。
 
 ## 主题包
 
@@ -158,7 +165,8 @@ index.css 中可以覆盖界面中的任何样式。你可以通过定义 css �
 
 具体的例子可以参考 [暗黑模式](https://github.com/maotoumao/MusicFreeThemePacks/blob/master/darkmode/index.css)
 
-除了通过 css 定义常规样式外，也可以通过在 config.json 中定义 iframes 字段，用来把任意的 html 文件作为软件背景，这样可以实现一些单纯用 css 无法实现的效果。
+除了通过 css 定义常规样式外，也可以通过在 config.json 中定义 iframes 字段，用来把任意的 html 文件作为软件背景，这样可以实现一些单纯用
+css 无法实现的效果。
 
 ### config.json
 
@@ -180,7 +188,8 @@ config.json 是一个配置文件。
 }
 ```
 
-如果需要指向本地的图片，可以通过 `@/` 表示主题包的路径；preview、iframes、以及 iframes 指向的 html 文件都会把 `@/` 替换为 `主题包路径`。详情可参考 [樱花主题](https://github.com/maotoumao/MusicFreeThemePacks/tree/master/sakura)
+如果需要指向本地的图片，可以通过 `@/` 表示主题包的路径；preview、iframes、以及 iframes 指向的 html 文件都会把 `@/` 替换为
+`主题包路径`。详情可参考 [樱花主题](https://github.com/maotoumao/MusicFreeThemePacks/tree/master/sakura)
 
 ### 主题包示例
 
@@ -311,17 +320,18 @@ my-theme/
 
 新版采用 **语义化 CSS 变量** 设计，按视觉用途分为六大类。你可以在 `index.css` 中覆盖这些变量来定义主题色彩：
 
-|   分类   |        前缀        | 用途                      | 示例                                               |
-| :------: | :----------------: | ------------------------- | -------------------------------------------------- |
-| **背景** |   `--color-bg-*`   | 页面、侧栏、弹窗等背景色  | `--color-bg-base`、`--color-bg-sidebar`            |
-| **填充** |  `--color-fill-*`  | 按钮、交互元素的填充色    | `--color-fill-brand`、`--color-fill-neutral-hover` |
-| **文本** |  `--color-text-*`  | 各级文本颜色              | `--color-text-primary`、`--color-text-secondary`   |
-| **边框** | `--color-border-*` | 分割线、边框              | `--color-border-default`、`--color-border-subtle`  |
-| **状态** | `--color-status-*` | 信息 / 警告 / 危险 / 成功 | `--color-status-danger-text`                       |
-| **阴影** |    `--shadow-*`    | 各级投影                  | `--shadow-sm`、`--shadow-lg`                       |
+|   分类   |         前缀         | 用途                | 示例                                                |
+|:------:|:------------------:|-------------------|---------------------------------------------------|
+| **背景** |   `--color-bg-*`   | 页面、侧栏、弹窗等背景色      | `--color-bg-base`、`--color-bg-sidebar`            |
+| **填充** |  `--color-fill-*`  | 按钮、交互元素的填充色       | `--color-fill-brand`、`--color-fill-neutral-hover` |
+| **文本** |  `--color-text-*`  | 各级文本颜色            | `--color-text-primary`、`--color-text-secondary`   |
+| **边框** | `--color-border-*` | 分割线、边框            | `--color-border-default`、`--color-border-subtle`  |
+| **状态** | `--color-status-*` | 信息 / 警告 / 危险 / 成功 | `--color-status-danger-text`                      |
+| **阴影** |    `--shadow-*`    | 各级投影              | `--shadow-sm`、`--shadow-lg`                       |
 
 > 完整变量列表请参考内置主题 [`res/builtin-themes/light/index.css`](./res/builtin-themes/light/index.css)。
 
 ### iframe 背景
 
-通过 `config.json` 中的 `iframe.app` 字段，你可以将任意 HTML 页面设为软件背景，实现粒子、动画等纯 CSS 无法实现的效果。支持本地 HTML 文件和远程 URL。
+通过 `config.json` 中的 `iframe.app` 字段，你可以将任意 HTML 页面设为软件背景，实现粒子、动画等纯 CSS 无法实现的效果。支持本地
+HTML 文件和远程 URL。

@@ -11,6 +11,13 @@ const mod = window[CONTEXT_BRIDGE_KEY as any] as unknown as IFsUtilMod;
 
 class FsUtilRenderer {
     /**
+     * 当前平台的路径分隔符（Windows: `\\`，macOS/Linux: `/`）。
+     */
+    public get pathSep(): string {
+        return mod.pathSep;
+    }
+
+    /**
      * 写入文件。
      * @param path 文件路径
      * @param data 文件内容
@@ -85,13 +92,6 @@ class FsUtilRenderer {
      */
     public normalizePath(filePath: string): string {
         return mod.normalizePath(filePath);
-    }
-
-    /**
-     * 当前平台的路径分隔符（Windows: `\\`，macOS/Linux: `/`）。
-     */
-    public get pathSep(): string {
-        return mod.pathSep;
     }
 }
 

@@ -1,5 +1,4 @@
 import type { ForgeConfig } from '@electron-forge/shared-types';
-import { execFileSync } from 'child_process';
 import { MakerDMG } from '@electron-forge/maker-dmg';
 import { MakerDeb } from '@electron-forge/maker-deb';
 import { MakerRpm } from '@electron-forge/maker-rpm';
@@ -8,15 +7,103 @@ import { AutoUnpackNativesPlugin } from '@electron-forge/plugin-auto-unpack-nati
 import { WebpackPlugin } from '@electron-forge/plugin-webpack';
 import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
+import { execFileSync } from 'child_process';
+import fs from 'fs';
 import path from 'path';
 
 import { mainConfig } from './config/webpack.main.config';
 import { rendererConfig } from './config/webpack.renderer.config';
 import { preloadConfig } from './config/webpack.preload.config';
-import { ForgeExternalsPlugin } from './config/forge-externals-plugin';
 
-/** Windows 上 process.platform 恒为 'win32'。 */
-const isWindows = process.platform === 'win32';
+/**
+ * webpack 不打包、运行时 require 的依赖（不能交给 externals 插件：它要解析 <包名>/package.json，被这些包的 exports 拒绝）。
+ * platforms 为空表示所有平台都需要。
+ */
+const RUNTIME_PACKAGES: { name: string; platforms?: string[] }[] = [
+    { name: 'taglib-wasm' },
+    // 只有 Windows 的任务栏缩略图和原生托盘菜单用到
+    { name: 'sharp', platforms: ['win32'] },
+];
+
+/** 按 Node 的 node_modules 查找顺序找包根目录，不经过 exports（部分包的 exports 不含 "." 或 package.json） */
+function findPackageRoot(name: string, fromDir: string): string | null {
+    for (let dir = fromDir; ; dir = path.dirname(dir)) {
+        const candidate = path.join(dir, 'node_modules', name);
+        if (fs.existsSync(path.join(candidate, 'package.json'))) return fs.realpathSync(candidate);
+        if (path.dirname(dir) === dir) return null;
+    }
+}
+
+/** 把依赖包及其运行时依赖复制到打包目录的 node_modules；可选依赖只复制当前平台已安装的 */
+function copyPackageWithDeps(
+    name: string,
+    fromDir: string,
+    nodeModulesDir: string,
+    optional = false,
+): void {
+    const root = findPackageRoot(name, fromDir);
+    if (!root) {
+        if (optional) return;
+        throw new Error(`Cannot find package ${name} from ${fromDir}`);
+    }
+    const {
+        version,
+        dependencies = {},
+        optionalDependencies = {},
+    } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const dest = path.join(nodeModulesDir, name);
+    const destPackageJson = path.join(dest, 'package.json');
+    if (fs.existsSync(destPackageJson)) {
+        const existing = JSON.parse(fs.readFileSync(destPackageJson, 'utf8')).version;
+        if (existing === version) return;
+        throw new Error(
+            `${name}@${existing} is already in the package, but ${version} is required`,
+        );
+    }
+    // 打包器的过滤会留下不含文件的空目录
+    fs.rmSync(dest, { recursive: true, force: true });
+    fs.cpSync(root, dest, { recursive: true, dereference: true });
+    for (const dep of Object.keys(dependencies)) copyPackageWithDeps(dep, root, nodeModulesDir);
+    for (const dep of Object.keys(optionalDependencies))
+        copyPackageWithDeps(dep, root, nodeModulesDir, true);
+}
+
+/** deb / rpm 共用的包信息与桌面启动项 */
+const LINUX_PACKAGE_OPTIONS = {
+    bin: 'MusicFree',
+    genericName: 'Music Player',
+    description: 'A plugin-based music player',
+    productDescription: 'MusicFree 是一个插件化的音乐播放器。A plugin-based music player.',
+    categories: ['AudioVideo', 'Audio'] as ('AudioVideo' | 'Audio')[],
+    mimeType: [
+        'x-scheme-handler/musicfree',
+        'audio/mpeg',
+        'audio/mp4',
+        'audio/flac',
+        'audio/x-flac',
+        'audio/wav',
+        'audio/x-wav',
+        'audio/ogg',
+        'audio/aac',
+        'audio/x-ms-wma',
+        'audio/x-ape',
+        'audio/opus',
+    ],
+    desktopTemplate: path.resolve(__dirname, 'release/linux/desktop.ejs'),
+    icon: path.resolve(__dirname, 'release/linux/icon.png'),
+    homepage: 'https://musicfree.catcat.work',
+};
+
+/** 删除目录下所有不满足 keep 的文件，以及删完后变空的目录（含 dir 本身） */
+function removeAllExcept(dir: string, keep: (file: string) => boolean): void {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) removeAllExcept(full, keep);
+        else if (!keep(full)) fs.rmSync(full);
+    }
+    if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
+}
 
 const config: ForgeConfig = {
     packagerConfig: {
@@ -27,62 +114,107 @@ const config: ForgeConfig = {
         icon: path.resolve(__dirname, 'res/logo'),
         executableName: 'MusicFree',
         extraResource: [path.resolve(__dirname, 'res')],
-        win32metadata: {
-            FileDescription: 'MusicFree',
-            ProductName: 'MusicFree',
-            CompanyName: 'maotoumao',
-        },
         protocols: [
             {
                 name: 'MusicFree',
                 schemes: ['musicfree'],
             },
         ],
+        // macOS：出现在音频文件的「打开方式」中，不成为默认打开程序
+        extendInfo: {
+            CFBundleDocumentTypes: [
+                {
+                    CFBundleTypeName: 'Audio',
+                    CFBundleTypeRole: 'Viewer',
+                    LSHandlerRank: 'Alternate',
+                    LSItemContentTypes: ['public.audio'],
+                },
+            ],
+        },
     },
-    // better-sqlite3 自 13.0.0 起改为 N-API（预编译随包发布、跨 ABI 通用），
-    // 但其包内布局（prebuilds/win32-x64.node）不符合 @electron/rebuild 的
-    // prebuildify 识别条件，rebuild 会误判为普通原生模块并调用 node-gyp 源码编译；
-    // Windows 上因此报 “node-gyp failed to rebuild better-sqlite3”。
-    // onlyModules 是白名单，空数组 = 不做任何原生重编；
-    // 本项目其余原生模块（sharp / @parcel/watcher / unrs-resolver 等）
-    // 均为 N-API 平台分包预编译，皆无需重编。
-    rebuildConfig: {
-        onlyModules: [],
+    rebuildConfig: {},
+    hooks: {
+        packageAfterCopy: async (_forgeConfig, buildPath, _electronVersion, platform) => {
+            const nodeModulesDir = path.join(buildPath, 'node_modules');
+            fs.mkdirSync(nodeModulesDir, { recursive: true });
+            for (const { name, platforms } of RUNTIME_PACKAGES) {
+                if (platforms && !platforms.includes(platform)) continue;
+                copyPackageWithDeps(name, __dirname, nodeModulesDir);
+            }
+        },
+        packageAfterPrune: async (_forgeConfig, buildPath, _electronVersion, platform, arch) => {
+            const sqliteDir = path.join(buildPath, 'node_modules', 'better-sqlite3');
+            if (!fs.existsSync(sqliteDir)) return;
+            // 运行时只加载 lib 和编译好的 .node，SQLite 源码与编译配置不需要
+            for (const name of ['deps', 'src', 'binding.gyp']) {
+                fs.rmSync(path.join(sqliteDir, name), { recursive: true, force: true });
+            }
+            // build 里只保留编译出的 .node（Win7 版用的 12.x 从 build/Release 加载）
+            removeAllExcept(path.join(sqliteDir, 'build'), (file) => file.endsWith('.node'));
+            // 自带全部平台的预编译二进制，只保留目标平台的（Linux 另留 musl 版）
+            const prebuilds = path.join(sqliteDir, 'prebuilds');
+            const keep = new Set([`${platform}-${arch}.node`]);
+            if (platform === 'linux') keep.add(`linuxmusl-${arch}.node`);
+            removeAllExcept(prebuilds, (file) => keep.has(path.basename(file)));
+        },
+        /**
+         * macOS：fuses 插件在打包器写入应用 Info.plist 之前就做了 ad-hoc 签名，
+         * 最终 .app 的签名因此失效，arm64 上下载后会被系统判定为「已损坏」。
+         * 打包完成后重新 ad-hoc 签名；配置了正式签名（osxSign）时不处理。
+         */
+        postPackage: async (forgeConfig, { platform, outputPaths }) => {
+            if (platform !== 'darwin' || forgeConfig.packagerConfig.osxSign) return;
+            for (const dir of outputPaths) {
+                for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.app'))) {
+                    execFileSync('codesign', [
+                        '--force',
+                        '--deep',
+                        '--sign',
+                        '-',
+                        path.join(dir, name),
+                    ]);
+                }
+            }
+        },
+        // Windows 上打完包后，用 Inno Setup 出安装包。
+        // 走 release/build-windows.ps1（cmd 下是 build-windows.bat）：版本号由
+        // 脚本从 package.json 读，再以 /DMyAppVersion= 传给 ISCC，避免落到
+        // build-windows.iss 里 #ifndef 那个写死的兜底值。
+        // 非 Windows 平台直接跳过，不影响 deb/rpm/dmg。
+        postMake: async (_forgeConfig, makeResults) => {
+            if (process.platform !== 'win32') {
+                return makeResults;
+            }
+            execFileSync(
+                'powershell',
+                [
+                    '-NoProfile',
+                    '-ExecutionPolicy',
+                    'Bypass',
+                    '-File',
+                    path.resolve(__dirname, 'release/build-windows.ps1'),
+                ],
+                { stdio: 'inherit' },
+            );
+            return makeResults;
+        },
     },
     makers: [
-        // Squirrel — 支持自动增量更新，安装目录固定为 %LOCALAPPDATA%\MusicFree
-        // new MakerSquirrel({
-        //     name: 'MusicFree',
-        //     setupExe: 'MusicFreeDesktop-Setup.exe',
-        // }),
-        // // WiX Toolset — 支持自定义安装目录，但更新需要手动卸载重装
-        // // 注意：需在 Windows 上安装 WiX Toolset：https://wixtoolset.org/
-        // new MakerWix({
-        //     name: 'MusicFree',
-        //     appUserModelId: 'fun.upup.musicfree',
-        //     manufacturer: 'maotoumao',
-        //     description: '一个插件化的音乐播放器',
-        //     language: 1033,
-        //     ui: {
-        //         chooseDirectory: true,
-        //     },
-        // }),
-        // 便携版 zip — 解压即用，可以随便放哪
-        new MakerZIP({}),
+        // 窗口大小取背景图（1x）尺寸，图标位置与背景上的箭头对齐
         new MakerDMG({
             format: 'ULFO',
+            background: path.resolve(__dirname, 'release/dmg/background.png'),
+            icon: path.resolve(__dirname, 'res/logo.icns'),
+            iconSize: 128,
+            contents: ({ appPath }) => [
+                { x: 180, y: 205, type: 'file', path: appPath },
+                { x: 480, y: 205, type: 'link', path: '/Applications' },
+            ],
         }),
-        new MakerDeb({
-            options: {
-                bin: 'MusicFree',
-                mimeType: ['x-scheme-handler/musicfree'],
-            },
-        }),
-        new MakerRpm({
-            options: {
-                bin: 'MusicFree',
-            },
-        }),
+        new MakerDeb({ options: { ...LINUX_PACKAGE_OPTIONS, section: 'sound' } }),
+        new MakerRpm({ options: { ...LINUX_PACKAGE_OPTIONS, group: 'Applications/Multimedia' } }),
+        // 便携版 zip — 解压即用（fork 定制）
+        new MakerZIP({}),
     ],
     plugins: [
         new AutoUnpackNativesPlugin({}),
@@ -125,13 +257,13 @@ const config: ForgeConfig = {
         }),
         // Externals plugin must be after WebpackPlugin so that
         // packagerConfig.ignore is already set as a function
-        // 用本仓库内的实现替代已停更的 @timfish/forge-externals-plugin：
-        // 原包通过 require.resolve(`<pkg>/package.json`) 定位模块，遇到只导出 "."
-        // 的包（如 sharp 0.35+）会抛 ERR_PACKAGE_PATH_NOT_EXPORTED。
-        new ForgeExternalsPlugin({
-            externals: ['sharp', 'better-sqlite3'],
-            includeDeps: true,
-        }),
+        {
+            name: '@timfish/forge-externals-plugin',
+            config: {
+                externals: ['better-sqlite3'],
+                includeDeps: true,
+            },
+        },
         // Fuses are used to enable/disable various Electron functionality
         // at package time, before code signing the application
         new FusesPlugin({
@@ -144,31 +276,6 @@ const config: ForgeConfig = {
             [FuseV1Options.OnlyLoadAppFromAsar]: false,
         }),
     ],
-    hooks: {
-        // Windows 上打完包后，用 Inno Setup 出安装包。
-        // 走 release/build-windows.ps1（cmd 下是 build-windows.bat）：版本号由
-        // 脚本从 package.json 读，再以 /DMyAppVersion= 传给 ISCC，避免落到
-        // build-windows.iss 里 #ifndef 那个写死的兜底值——
-        // 那正是「改了 package.json 却出旧版本号」的根因。
-        // 非 Windows 平台直接跳过，不影响 deb/rpm/dmg。
-        postMake: async (_forgeConfig, makeResults) => {
-            if (!isWindows) {
-                return makeResults;
-            }
-            execFileSync(
-                'powershell',
-                [
-                    '-NoProfile',
-                    '-ExecutionPolicy',
-                    'Bypass',
-                    '-File',
-                    path.resolve(__dirname, 'release/build-windows.ps1'),
-                ],
-                { stdio: 'inherit' },
-            );
-            return makeResults;
-        },
-    },
 };
 
 export default config;

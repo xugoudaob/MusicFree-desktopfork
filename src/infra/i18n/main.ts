@@ -27,14 +27,12 @@ class I18n {
     private readonly eventEmitter = new EventEmitter<IEvents>();
 
     private readonly ns = 'translation';
+    private allLangNames: string[] = [];
+    private isSetup = false;
 
     private get resPath(): string {
         return globalContext.appPath.res;
     }
-
-    private allLangNames: string[] = [];
-
-    private isSetup = false;
 
     public on<T extends keyof IEvents>(event: T, listener: (...args: IEvents[T]) => void) {
         this.eventEmitter.on(event, listener);
@@ -54,6 +52,8 @@ class I18n {
         try {
             await i18nInstance.init({
                 resources: {},
+                // 文案用于原生对话框、菜单、通知和发给渲染进程的消息，不需要 HTML 转义
+                interpolation: { escapeValue: false },
             });
 
             await this.loadAllLangNames();

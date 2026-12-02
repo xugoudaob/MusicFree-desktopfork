@@ -17,6 +17,7 @@ import { DRAG_THRESHOLD, CONTEXT_BRIDGE_KEY } from './common/constant';
 
 interface IMod {
     startDrag(offset: IPoint): void;
+
     stopDrag(): void;
 }
 

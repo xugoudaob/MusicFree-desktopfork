@@ -9,9 +9,13 @@ import { CONTEXT_BRIDGE_KEY } from '../common/constant';
 
 interface IMod {
     syncAppState(state: Partial<IAppState>): void;
+
     syncAppStateTo(windowType: string, state: Partial<IAppState>): void;
+
     onCommand(command: string, cb: (data: unknown, from: string) => void): () => void;
+
     sendCommand(command: string, data?: unknown): void;
+
     onSubscribe(cb: (windowType: string) => void): () => void;
 }
 

@@ -6,14 +6,14 @@ import {
     RECENTLY_PLAYED_ID,
     removeFromRecentlyPlayed,
 } from '@renderer/mainWindow/core/recentlyPlayed';
-import musicSheet from '@infra/musicSheet/renderer';
+import playlistManager from '@infra/playlist/renderer';
 import downloadManager from '@infra/downloadManager/renderer';
 import localMusic from '@infra/localMusic/renderer';
 import fsUtil from '@infra/fsUtil/renderer';
 import systemUtil from '@infra/systemUtil/renderer';
 import i18n from '@infra/i18n/renderer';
 import { LOCAL_PLUGIN_NAME } from '@common/constant';
-import { PLAY_QUEUE_SHEET_ID, DOWNLOADED_SHEET_ID } from '@infra/musicSheet/common/constant';
+import { PLAY_QUEUE_PLAYLIST_ID, DOWNLOADED_PLAYLIST_ID } from '@infra/playlist/common/constant';
 import {
     Fingerprint,
     User,
@@ -25,6 +25,7 @@ import {
     Download,
     FolderOpen,
     PenLine,
+    Info,
 } from 'lucide-react';
 
 export interface MusicItemMenuContext {
@@ -33,22 +34,17 @@ export interface MusicItemMenuContext {
     /**
      * 当前所在歌单 ID，控制"删除"菜单项的显隐：
      *   - undefined → 不在歌单内，不显示删除
-     *   - PLAY_QUEUE_SHEET_ID → 播放队列，显示"从播放队列移除"
+     *   - PLAY_QUEUE_PLAYLIST_ID → 播放队列，显示"从播放队列移除"
      *   - 其他 → 用户歌单，显示"从歌单内删除"
      */
     sheetId?: string;
-    /**
-     * 额外的右键菜单项，追加在分隔线之后、下载项之前。
-     * 用于页面自定义操作（如"从本地列表移除"）。
-     */
-    extraEntries?: ContextMenuEntry[];
 }
 
 /** 复制文本到剪贴板并弹出 toast */
 function copyToClipboard(text: string): void {
     navigator.clipboard.writeText(text).then(
-        () => showToast(i18n.t('common.copied')),
-        () => showToast(i18n.t('common.copied')),
+        () => showToast(i18n.t('common.copied'), { type: 'success' }),
+        () => showToast(i18n.t('media.copy_failed'), { type: 'error' }),
     );
 }
 
@@ -60,7 +56,7 @@ function copyToClipboard(text: string): void {
  *   - 多选：仅显示操作项（批量操作）
  */
 export function MusicItemMenu(ctx: MusicItemMenuContext): ContextMenuEntry[] {
-    const { musicItems, sheetId } = ctx;
+    const { musicItems, sheetId: playlistId } = ctx;
     const items = Array.isArray(musicItems) ? musicItems : [musicItems];
     const isSingle = items.length === 1;
 
@@ -108,8 +104,9 @@ export function MusicItemMenu(ctx: MusicItemMenuContext): ContextMenuEntry[] {
         icon: <ListEnd />,
         label: i18n.t('playback.next_play'),
         onClick: () => {
-            trackPlayer.addNext(items);
-            showToast(i18n.t('playback.added_to_next'));
+            if (trackPlayer.addNext(items)) {
+                showToast(i18n.t('playback.added_to_next'), { type: 'success' });
+            }
         },
     });
 
@@ -119,16 +116,16 @@ export function MusicItemMenu(ctx: MusicItemMenuContext): ContextMenuEntry[] {
         icon: <ListPlus />,
         label: i18n.t('playlist.add_to_sheet_menu'),
         onClick: () => {
-            showModal('AddMusicToSheetModal', { musicItems: items });
+            showModal('AddMusicToPlaylistModal', { musicItems: items });
         },
     });
 
     // ── 从歌单内删除（仅在用户歌单内，排除特殊歌单） ──
     if (
-        sheetId &&
-        sheetId !== PLAY_QUEUE_SHEET_ID &&
-        sheetId !== RECENTLY_PLAYED_ID &&
-        sheetId !== DOWNLOADED_SHEET_ID
+        playlistId &&
+        playlistId !== PLAY_QUEUE_PLAYLIST_ID &&
+        playlistId !== RECENTLY_PLAYED_ID &&
+        playlistId !== DOWNLOADED_PLAYLIST_ID
     ) {
         entries.push({
             id: 'remove-from-sheet',
@@ -136,13 +133,13 @@ export function MusicItemMenu(ctx: MusicItemMenuContext): ContextMenuEntry[] {
             label: i18n.t('playlist.remove_from_sheet'),
             danger: true,
             onClick: () => {
-                musicSheet.removeMusicFromSheet(items, sheetId);
+                playlistManager.removeMusicFromPlaylist(items, playlistId);
             },
         });
     }
 
     // ── 从播放队列移除 ──
-    if (sheetId === PLAY_QUEUE_SHEET_ID) {
+    if (playlistId === PLAY_QUEUE_PLAYLIST_ID) {
         entries.push({
             id: 'remove-from-queue',
             icon: <Trash2 />,
@@ -155,7 +152,7 @@ export function MusicItemMenu(ctx: MusicItemMenuContext): ContextMenuEntry[] {
     }
 
     // ── 从最近播放移除 ──
-    if (sheetId === RECENTLY_PLAYED_ID) {
+    if (playlistId === RECENTLY_PLAYED_ID) {
         entries.push({
             id: 'remove-from-recently-played',
             icon: <Trash2 />,
@@ -193,7 +190,7 @@ export function MusicItemMenu(ctx: MusicItemMenuContext): ContextMenuEntry[] {
                             ) {
                                 localFilePath = fsUtil.fileUrlToPath(singleItem.url);
                             } else {
-                                const rawItem = await musicSheet.getRawMusicItem(
+                                const rawItem = await playlistManager.getRawMusicItem(
                                     singleItem.platform,
                                     singleItem.id,
                                 );
@@ -210,13 +207,13 @@ export function MusicItemMenu(ctx: MusicItemMenuContext): ContextMenuEntry[] {
                         if (localFilePath) {
                             const ok = await systemUtil.showItemInFolder(localFilePath);
                             if (!ok) {
-                                showToast(i18n.t('local_music.reveal_fail'));
+                                showToast(i18n.t('local_music.reveal_fail'), { type: 'error' });
                             }
                         } else {
                             throw new Error('No local file path found');
                         }
                     } catch {
-                        showToast(i18n.t('local_music.reveal_fail'));
+                        showToast(i18n.t('local_music.reveal_fail'), { type: 'error' });
                     }
                 },
             });
@@ -236,10 +233,18 @@ export function MusicItemMenu(ctx: MusicItemMenuContext): ContextMenuEntry[] {
                         });
                     },
                 });
+                entries.push({
+                    id: 'music-info',
+                    icon: <Info />,
+                    label: i18n.t('local_music.music_info'),
+                    onClick: () => {
+                        showModal('MusicInfoModal', { musicItem: singleItem });
+                    },
+                });
             }
         }
 
-        if (downloaded && sheetId === DOWNLOADED_SHEET_ID) {
+        if (downloaded && playlistId === DOWNLOADED_PLAYLIST_ID) {
             // 删除下载记录（保留本地文件）—— 仅在下载歌单中显示
             entries.push({
                 id: 'remove-download-record',
@@ -255,8 +260,9 @@ export function MusicItemMenu(ctx: MusicItemMenuContext): ContextMenuEntry[] {
             });
         }
 
-        if (downloaded) {
+        if (downloaded && singleItem.platform !== LOCAL_PLUGIN_NAME) {
             // 删除已下载的本地文件（同时删除下载记录）
+            // 排除纯本地歌曲（allLocal 路径已提供更完整的删除：删文件 + 从歌单移除 + 从队列移除）
             entries.push({
                 id: 'delete-local-file',
                 icon: <Trash2 />,
@@ -305,7 +311,7 @@ export function MusicItemMenu(ctx: MusicItemMenuContext): ContextMenuEntry[] {
                         confirmDanger: true,
                         onConfirm: async () => {
                             await localMusic.deleteItems(items);
-                            musicSheet.removeFromAllSheets(items);
+                            playlistManager.removeFromAllPlaylists(items);
                             trackPlayer.removeMusic(items);
                         },
                     });
@@ -331,12 +337,6 @@ export function MusicItemMenu(ctx: MusicItemMenuContext): ContextMenuEntry[] {
                 },
             });
         }
-    }
-
-    // ── 页面自定义额外菜单项 ──
-    if (ctx.extraEntries && ctx.extraEntries.length > 0) {
-        entries.push({ type: 'separator' });
-        entries.push(...ctx.extraEntries);
     }
 
     return entries;
