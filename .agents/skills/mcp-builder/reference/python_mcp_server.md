@@ -2,7 +2,9 @@
 
 ## Overview
 
-This document provides Python-specific best practices and examples for implementing MCP servers using the MCP Python SDK. It covers server setup, tool registration patterns, input validation with Pydantic, error handling, and complete working examples.
+This document provides Python-specific best practices and examples for implementing MCP servers using the MCP Python
+SDK. It covers server setup, tool registration patterns, input validation with Pydantic, error handling, and complete
+working examples.
 
 ---
 
@@ -64,7 +66,8 @@ The name should be:
 
 ### Tool Naming
 
-Use snake_case for tool names (e.g., "search_users", "create_project", "get_channel_info") with clear, action-oriented names.
+Use snake_case for tool names (e.g., "search_users", "create_project", "get_channel_info") with clear, action-oriented
+names.
 
 **Avoid Naming Conflicts**: Include the service context to prevent overlaps:
 
@@ -486,7 +489,8 @@ if __name__ == "__main__":
 
 ### Context Parameter Injection
 
-FastMCP can automatically inject a `Context` parameter into tools for advanced capabilities like logging, progress reporting, resource reading, and user interaction:
+FastMCP can automatically inject a `Context` parameter into tools for advanced capabilities like logging, progress
+reporting, resource reading, and user interaction:
 
 ```python
 from mcp.server.fastmcp import FastMCP, Context
@@ -655,17 +659,17 @@ if __name__ == "__main__":
 Your implementation MUST prioritize composability and code reuse:
 
 1. **Extract Common Functionality**:
-    - Create reusable helper functions for operations used across multiple tools
-    - Build shared API clients for HTTP requests instead of duplicating code
-    - Centralize error handling logic in utility functions
-    - Extract business logic into dedicated functions that can be composed
-    - Extract shared markdown or JSON field selection & formatting functionality
+  - Create reusable helper functions for operations used across multiple tools
+  - Build shared API clients for HTTP requests instead of duplicating code
+  - Centralize error handling logic in utility functions
+  - Extract business logic into dedicated functions that can be composed
+  - Extract shared markdown or JSON field selection & formatting functionality
 
 2. **Avoid Duplication**:
-    - NEVER copy-paste similar code between tools
-    - If you find yourself writing similar logic twice, extract it into a function
-    - Common operations like pagination, filtering, field selection, and formatting should be shared
-    - Authentication/authorization logic should be centralized
+  - NEVER copy-paste similar code between tools
+  - If you find yourself writing similar logic twice, extract it into a function
+  - Common operations like pagination, filtering, field selection, and formatting should be shared
+  - Authentication/authorization logic should be centralized
 
 ### Python-Specific Best Practices
 

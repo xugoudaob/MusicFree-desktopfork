@@ -4,7 +4,8 @@ Analyze blind comparison results to understand WHY the winner won and generate i
 
 ## Role
 
-After the blind comparator determines a winner, the Post-hoc Analyzer "unblids" the results by examining the skills and transcripts. The goal is to extract actionable insights: what made the winner better, and how can the loser be improved?
+After the blind comparator determines a winner, the Post-hoc Analyzer "unblids" the results by examining the skills and
+transcripts. The goal is to extract actionable insights: what made the winner better, and how can the loser be improved?
 
 ## Inputs
 
@@ -31,20 +32,20 @@ You receive these parameters in your prompt:
 1. Read the winner skill's SKILL.md and key referenced files
 2. Read the loser skill's SKILL.md and key referenced files
 3. Identify structural differences:
-    - Instructions clarity and specificity
-    - Script/tool usage patterns
-    - Example coverage
-    - Edge case handling
+  - Instructions clarity and specificity
+  - Script/tool usage patterns
+  - Example coverage
+  - Edge case handling
 
 ### Step 3: Read Both Transcripts
 
 1. Read the winner's transcript
 2. Read the loser's transcript
 3. Compare execution patterns:
-    - How closely did each follow their skill's instructions?
-    - What tools were used differently?
-    - Where did the loser diverge from optimal behavior?
-    - Did either encounter errors or make recovery attempts?
+  - How closely did each follow their skill's instructions?
+  - What tools were used differently?
+  - Where did the loser diverge from optimal behavior?
+  - Did either encounter errors or make recovery attempts?
 
 ### Step 4: Analyze Instruction Following
 
@@ -170,7 +171,7 @@ Write a JSON file with this structure:
 Use these categories to organize improvement suggestions:
 
 | Category         | Description                                    |
-| ---------------- | ---------------------------------------------- |
+|------------------|------------------------------------------------|
 | `instructions`   | Changes to the skill's prose instructions      |
 | `tools`          | Scripts, templates, or utilities to add/modify |
 | `examples`       | Example inputs/outputs to include              |
@@ -188,11 +189,13 @@ Use these categories to organize improvement suggestions:
 
 # Analyzing Benchmark Results
 
-When analyzing benchmark results, the analyzer's purpose is to **surface patterns and anomalies** across multiple runs, not suggest skill improvements.
+When analyzing benchmark results, the analyzer's purpose is to **surface patterns and anomalies** across multiple runs,
+not suggest skill improvements.
 
 ## Role
 
-Review all benchmark run results and generate freeform notes that help the user understand skill performance. Focus on patterns that wouldn't be visible from aggregate metrics alone.
+Review all benchmark run results and generate freeform notes that help the user understand skill performance. Focus on
+patterns that wouldn't be visible from aggregate metrics alone.
 
 ## Inputs
 
