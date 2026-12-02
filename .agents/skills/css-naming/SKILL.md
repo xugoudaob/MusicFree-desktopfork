@@ -20,7 +20,7 @@ This project uses **BEM global SCSS**. No CSS Modules, no Tailwind.
 ## Block Prefix by Layer
 
 | Layer     | Prefix | Examples                                          |
-| --------- | ------ | ------------------------------------------------- |
+|-----------|--------|---------------------------------------------------|
 | Atom      | (none) | `btn`, `badge`, `input`, `avatar`, `progress-bar` |
 | Composite | (none) | `search-input`, `select`, `tab-bar`, `nav-item`   |
 | Pattern   | (none) | `modal`, `drawer`, `context-menu`, `song-table`   |
@@ -68,7 +68,7 @@ Allowed companions in the same file: tightly-coupled sibling root classes (e.g.,
 ## Prohibited
 
 | Rule                                                                  | Reason                                                                         |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+|-----------------------------------------------------------------------|--------------------------------------------------------------------------------|
 | Hardcoded colors/font-sizes/spacing/border-radius in component styles | Use CSS variables from `global.scss`; hardcode only with comment justification |
 | SCSS nesting > 3 levels                                               | BEM is flat; deep nesting = need to split                                      |
 | Bare tag selectors (`div`, `span`, `a`) in component styles           | Only in `global.scss` reset or controlled rich-text containers                 |

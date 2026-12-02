@@ -2,7 +2,9 @@
 
 ## Overview
 
-This document provides Node/TypeScript-specific best practices and examples for implementing MCP servers using the MCP TypeScript SDK. It covers project structure, server setup, tool registration patterns, input validation with Zod, error handling, and complete working examples.
+This document provides Node/TypeScript-specific best practices and examples for implementing MCP servers using the MCP
+TypeScript SDK. It covers project structure, server setup, tool registration patterns, input validation with Zod, error
+handling, and complete working examples.
 
 ---
 
@@ -23,7 +25,7 @@ import { z } from 'zod';
 ```typescript
 const server = new McpServer({
     name: 'service-mcp-server',
-    version: '1.0.0',
+    version: '1.0.0-mod0',
 });
 ```
 
@@ -62,7 +64,8 @@ The official MCP TypeScript SDK provides:
 **IMPORTANT - Use Modern APIs Only:**
 
 - **DO use**: `server.registerTool()`, `server.registerResource()`, `server.registerPrompt()`
-- **DO NOT use**: Old deprecated APIs such as `server.tool()`, `server.setRequestHandler(ListToolsRequestSchema, ...)`, or manual handler registration
+- **DO NOT use**: Old deprecated APIs such as `server.tool()`, `server.setRequestHandler(ListToolsRequestSchema, ...)`,
+  or manual handler registration
 - The `register*` methods provide better type safety, automatic schema handling, and are the recommended approach
 
 See the MCP SDK documentation in the references for complete details.
@@ -104,7 +107,8 @@ Create the following structure for Node/TypeScript MCP servers:
 
 ### Tool Naming
 
-Use snake_case for tool names (e.g., "search_users", "create_project", "get_channel_info") with clear, action-oriented names.
+Use snake_case for tool names (e.g., "search_users", "create_project", "get_channel_info") with clear, action-oriented
+names.
 
 **Avoid Naming Conflicts**: Include the service context to prevent overlaps:
 
@@ -128,7 +132,7 @@ import { z } from 'zod';
 
 const server = new McpServer({
     name: 'example-mcp',
-    version: '1.0.0',
+    version: '1.0.0-mod0',
 });
 
 // Zod schema for input validation
@@ -541,7 +545,7 @@ async function getUser(id: string): Promise<any> {
 ```json
 {
     "name": "{service}-mcp-server",
-    "version": "1.0.0",
+    "version": "1.0.0-mod0",
     "description": "MCP server for {Service} API integration",
     "type": "module",
     "main": "dist/index.js",
@@ -692,7 +696,7 @@ function handleApiError(error: unknown): string {
 // Create MCP server instance
 const server = new McpServer({
     name: 'example-mcp',
-    version: '1.0.0',
+    version: '1.0.0-mod0',
 });
 
 // Register tools
@@ -900,17 +904,17 @@ Use notifications sparingly - only when server capabilities genuinely change.
 Your implementation MUST prioritize composability and code reuse:
 
 1. **Extract Common Functionality**:
-    - Create reusable helper functions for operations used across multiple tools
-    - Build shared API clients for HTTP requests instead of duplicating code
-    - Centralize error handling logic in utility functions
-    - Extract business logic into dedicated functions that can be composed
-    - Extract shared markdown or JSON field selection & formatting functionality
+  - Create reusable helper functions for operations used across multiple tools
+  - Build shared API clients for HTTP requests instead of duplicating code
+  - Centralize error handling logic in utility functions
+  - Extract business logic into dedicated functions that can be composed
+  - Extract shared markdown or JSON field selection & formatting functionality
 
 2. **Avoid Duplication**:
-    - NEVER copy-paste similar code between tools
-    - If you find yourself writing similar logic twice, extract it into a function
-    - Common operations like pagination, filtering, field selection, and formatting should be shared
-    - Authentication/authorization logic should be centralized
+  - NEVER copy-paste similar code between tools
+  - If you find yourself writing similar logic twice, extract it into a function
+  - Common operations like pagination, filtering, field selection, and formatting should be shared
+  - Authentication/authorization logic should be centralized
 
 ## Building and Running
 

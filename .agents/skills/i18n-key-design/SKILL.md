@@ -18,7 +18,7 @@ description: Enforce i18n key naming conventions when adding, modifying, or revi
 ## Namespace Registry
 
 | Namespace     | Scope                                                             |
-| ------------- | ----------------------------------------------------------------- |
+|---------------|-------------------------------------------------------------------|
 | `common`      | Context-free atomic words (see strict rules below)                |
 | `media`       | Media entity attributes: title, artist, album, duration           |
 | `playback`    | Play controls: play, pause, next, previous, repeat modes          |
@@ -39,7 +39,8 @@ description: Enforce i18n key naming conventions when adding, modifying, or revi
 | `history`     | Recently played                                                   |
 | `migration`   | Data migration                                                    |
 
-New namespaces may be added when a genuinely new domain emerges. Do not create page-level or component-level namespaces (e.g., ~~`music_bar`~~, ~~`side_bar`~~, ~~`modal`~~).
+New namespaces may be added when a genuinely new domain emerges. Do not create page-level or component-level
+namespaces (e.g., ~~`music_bar`~~, ~~`side_bar`~~, ~~`modal`~~).
 
 ## The `common` Namespace — Strict Boundary
 
@@ -86,7 +87,7 @@ If the exact same translated text (including variables) exists, reuse the single
 ### Consistent interpolation variable names
 
 | Semantic | Variable      |
-| -------- | ------------- |
+|----------|---------------|
 | Count    | `{{count}}`   |
 | Name     | `{{name}}`    |
 | Reason   | `{{reason}}`  |

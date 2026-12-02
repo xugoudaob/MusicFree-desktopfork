@@ -45,7 +45,8 @@ Follow these standardized naming patterns:
 
 - Examples: `slack-mcp-server`, `github-mcp-server`, `jira-mcp-server`
 
-The name should be general, descriptive of the service being integrated, easy to infer from the task description, and without version numbers.
+The name should be general, descriptive of the service being integrated, easy to infer from the task description, and
+without version numbers.
 
 ---
 
@@ -55,8 +56,8 @@ The name should be general, descriptive of the service being integrated, easy to
 
 1. **Use snake_case**: `search_users`, `create_project`, `get_channel_info`
 2. **Include service prefix**: Anticipate that your MCP server may be used alongside other MCP servers
-    - Use `slack_send_message` instead of just `send_message`
-    - Use `github_create_issue` instead of just `create_issue`
+  - Use `slack_send_message` instead of just `send_message`
+  - Use `github_create_issue` instead of just `create_issue`
 3. **Be action-oriented**: Start with verbs (get, list, search, create, etc.)
 4. **Be specific**: Avoid generic names that could conflict with other servers
 
@@ -155,7 +156,7 @@ Example pagination response:
 ### Transport Selection
 
 | Criterion      | stdio  | Streamable HTTP |
-| -------------- | ------ | --------------- |
+|----------------|--------|-----------------|
 | **Deployment** | Local  | Remote          |
 | **Clients**    | Single | Multiple        |
 | **Complexity** | Low    | Medium          |
@@ -209,13 +210,14 @@ For streamable HTTP servers running locally:
 Provide annotations to help clients understand tool behavior:
 
 | Annotation        | Type    | Default | Description                                             |
-| ----------------- | ------- | ------- | ------------------------------------------------------- |
+|-------------------|---------|---------|---------------------------------------------------------|
 | `readOnlyHint`    | boolean | false   | Tool does not modify its environment                    |
 | `destructiveHint` | boolean | true    | Tool may perform destructive updates                    |
 | `idempotentHint`  | boolean | false   | Repeated calls with same args have no additional effect |
 | `openWorldHint`   | boolean | true    | Tool interacts with external entities                   |
 
-**Important**: Annotations are hints, not security guarantees. Clients should not make security-critical decisions based solely on annotations.
+**Important**: Annotations are hints, not security guarantees. Clients should not make security-critical decisions based
+solely on annotations.
 
 ---
 
