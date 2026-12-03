@@ -39,7 +39,7 @@
 新版的release会自带**即拆即用**的zip压缩包（分成windows和linux版，或许mac也可以有压缩包？）（我试过直接覆盖替换v1.0.0beta4的文件，结果可行，但不保证
 **卸载功能**可行） \
 我自己没带MacOS的设备，故release优先发Windows系统的，至于Linux版可以保证提供x64版zip文件，debian系的随机版本打包deb包，至于其它的等我参悟一下yum的打包和Pacman之类的再说。
-对了，**这个**仓库**绝对不支持**arm64和armhf，具体讲就是arm windows和aarch64 linux甚至啥macos27以上之类的都不做支持
+对了，由于需要的 electron版本高了，所以根据上游说法，**将不支持macos12以下的版本**
 还有一点，这里的代码几乎不可能会给上游交PR(毕竟与原版相比有了较大变化)
 
 ## 启动项目
