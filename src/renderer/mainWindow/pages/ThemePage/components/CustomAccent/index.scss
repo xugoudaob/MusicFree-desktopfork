@@ -1,0 +1,138 @@
+// CustomAccent — 自定义强调色面板（fork 定制）
+// BEM: custom-accent，颜色一律走 token（bootstrap/global.scss）
+
+.custom-accent {
+    padding: var(--space-6);
+
+    &__card {
+        max-width: 560px;
+        padding: var(--space-5);
+        border: 1px solid var(--color-border-strong);
+        border-radius: var(--radius-card);
+        background: var(--color-bg-surface);
+    }
+
+    &__row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-4);
+    }
+
+    &__text {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+    }
+
+    &__title {
+        font-weight: var(--font-weight-medium);
+        color: var(--color-text-primary);
+    }
+
+    &__desc {
+        font-size: 12px;
+        color: var(--color-text-secondary);
+
+        // 当前色以色点形式回显
+        &::before {
+            content: '';
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            margin-right: 6px;
+            border-radius: 50%;
+            vertical-align: -1px;
+            background: var(--color-text-brand);
+        }
+    }
+
+    &__picker {
+        margin-top: var(--space-5);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+
+        &.is-disabled {
+            opacity: 0.45;
+            pointer-events: none;
+        }
+    }
+
+    &__presets {
+        display: flex;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+    }
+
+    &__swatch {
+        width: 28px;
+        height: 28px;
+        border-radius: var(--radius-pill);
+        border: 2px solid transparent;
+        cursor: pointer;
+        transition:
+            transform var(--duration-normal) var(--ease-standard),
+            border-color var(--duration-normal) var(--ease-standard);
+
+        &:hover {
+            transform: scale(1.1);
+        }
+
+        &.is-active {
+            border-color: var(--color-text-primary);
+            transform: scale(1.1);
+        }
+    }
+
+    &__picker-row {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        cursor: pointer;
+    }
+
+    &__input {
+        width: 44px;
+        height: 28px;
+        padding: 0;
+        border: none;
+        border-radius: var(--radius-control);
+        background: none;
+        cursor: pointer;
+
+        &::-webkit-color-swatch-wrapper {
+            padding: 0;
+        }
+
+        &::-webkit-color-swatch {
+            border: 1px solid var(--color-border-strong);
+            border-radius: var(--radius-control);
+        }
+    }
+
+    &__hex {
+        font-family: monospace;
+        font-size: 13px;
+        color: var(--color-text-secondary);
+        text-transform: uppercase;
+    }
+
+    &__reset {
+        align-self: flex-start;
+        padding: var(--space-1) var(--space-3);
+        border: 1px solid var(--color-border-strong);
+        border-radius: var(--radius-control);
+        background: transparent;
+        color: var(--color-text-secondary);
+        cursor: pointer;
+        transition:
+            color var(--duration-normal) var(--ease-standard),
+            border-color var(--duration-normal) var(--ease-standard);
+
+        &:hover {
+            color: var(--color-text-primary);
+            border-color: var(--color-text-secondary);
+        }
+    }
+}

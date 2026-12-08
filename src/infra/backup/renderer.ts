@@ -8,15 +8,10 @@ import { CONTEXT_BRIDGE_KEY } from './common/constant';
 
 interface IMod {
     backupToFile(filePath: string): Promise<IBackupResult>;
-
     restoreFromFile(filePath: string, mode: RestoreMode): Promise<IBackupResult>;
-
     backupToWebDAV(): Promise<IBackupResult>;
-
     restoreFromWebDAV(mode: RestoreMode): Promise<IBackupResult>;
-
     testWebDAV(): Promise<IBackupResult>;
-
     onProgress(cb: (progress: IBackupProgress) => void): () => void;
 }
 

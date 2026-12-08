@@ -27,12 +27,14 @@ class I18n {
     private readonly eventEmitter = new EventEmitter<IEvents>();
 
     private readonly ns = 'translation';
-    private allLangNames: string[] = [];
-    private isSetup = false;
 
     private get resPath(): string {
         return globalContext.appPath.res;
     }
+
+    private allLangNames: string[] = [];
+
+    private isSetup = false;
 
     public on<T extends keyof IEvents>(event: T, listener: (...args: IEvents[T]) => void) {
         this.eventEmitter.on(event, listener);

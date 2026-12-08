@@ -67,7 +67,6 @@ interface Announcement {
     text: string;
     assertive: boolean;
 }
-
 const announcementAtom = atom<Announcement[]>([]);
 const ANNOUNCEMENT_TTL = 7000;
 const store = getDefaultStore();

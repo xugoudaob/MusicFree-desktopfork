@@ -28,13 +28,25 @@ export interface ISyncKVSchema {
     'player.currentProgress': number;
     'player.lyricFontScale': number;
     'player.showLyricTranslation': boolean;
+    /** 全屏播放器歌词是否显示音译（默认不显示） */
+    'player.showLyricRomanization': boolean;
     'search.history': string[];
     /** 本地音乐列表的排序状态 */
     'localMusic.sort': ISongTableSort;
+    /** 下载列表（已完成）的排序状态 */
+    'downloads.sort': ISongTableSort;
+    /** 各歌单的排序状态，key 后缀为歌单 id */
+    [key: `playlist.sort.${string}`]: ISongTableSort;
     /** 用户选择跳过的软件更新版本号 */
     'update.skipVersion': string;
     /** 旧版数据迁移是否已完成（无论用户选择迁移或跳过，均标记为 true） */
     'migration.v1Completed': boolean;
+    /** 1.0.0 迁移的歌单顺序（旧版追加为旧 → 新）是否已修正；新迁移的歌单已直接按新 → 旧导入 */
+    'migration.v1OrderFixed': boolean;
+    /** 自定义强调色开关（fork 定制，独立于主题包） */
+    'theme.customAccentEnabled': boolean;
+    /** 自定义强调色值（#rrggbb） */
+    'theme.customAccentColor': string;
 }
 
 /** 异步 KV Schema（IndexedDB） */
@@ -75,7 +87,6 @@ const DB_NAME = 'MusicFreeKV';
 const STORE_NAME = 'kv';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
-
 function openDB(): Promise<IDBDatabase> {
     if (!dbPromise) {
         dbPromise = new Promise<IDBDatabase>((resolve, reject) => {

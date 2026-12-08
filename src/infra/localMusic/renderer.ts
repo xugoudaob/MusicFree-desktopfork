@@ -16,20 +16,17 @@ interface IMod {
     getAllMusicItems(): Promise<IMusic.IMusicItem[]>;
 
     getScanFolders(): Promise<IScanFolder[]>;
-
     syncScanFolders(folderPaths: string[]): Promise<IScanResult>;
 
     deleteItems(musicBases: IMedia.IMediaBase[]): Promise<void>;
 
     onLibraryChanged(cb: () => void): () => void;
-
     onScanProgress(cb: (progress: IScanProgress) => void): () => void;
 
     updateMusicItemMetadata(
         filePath: string,
         meta: { title: string; artist: string; album: string },
     ): Promise<{ fileTagWritten: boolean }>;
-
     canWriteTags(filePath: string): Promise<boolean>;
 }
 

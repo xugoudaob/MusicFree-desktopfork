@@ -32,6 +32,22 @@ export interface IAudioControllerEvents {
 
 /** 音频控制器接口 — 所有实现必须遵守 */
 export interface IAudioController extends EventEmitter<IAudioControllerEvents> {
+    /** 设置系统媒体信息（MediaSession metadata） */
+    setMetadata(musicItem: IMusicItemSlim | IMusic.IMusicItem): void;
+    /** 预准备（清空旧音源） */
+    prepareTrack(): void;
+    /** 设置音源并可选自动播放 */
+    setTrackSource(source: IPlugin.IMediaSourceResult, musicItem: IMusic.IMusicItem): void;
+    play(): void;
+    pause(): void;
+    seekTo(seconds: number): void;
+    reset(): void;
+    destroy(): void;
+
+    setVolume(volume: number): void;
+    setSpeed(speed: number): void;
+    setSinkId(deviceId: string): Promise<void>;
+
     readonly playerState: PlayerState;
     /** 有可用音源（已挂载或正在加载）；音源报错后为 false，需重新解析 */
     readonly hasSource: boolean;
@@ -39,31 +55,6 @@ export interface IAudioController extends EventEmitter<IAudioControllerEvents> {
     readonly isPlayRequested: boolean;
     /** 当前播放位置（秒）：音源加载中时为排队的定位，没有则为 0 */
     readonly position: number;
-
-    /** 设置系统媒体信息（MediaSession metadata） */
-    setMetadata(musicItem: IMusicItemSlim | IMusic.IMusicItem): void;
-
-    /** 预准备（清空旧音源） */
-    prepareTrack(): void;
-
-    /** 设置音源并可选自动播放 */
-    setTrackSource(source: IPlugin.IMediaSourceResult, musicItem: IMusic.IMusicItem): void;
-
-    play(): void;
-
-    pause(): void;
-
-    seekTo(seconds: number): void;
-
-    reset(): void;
-
-    destroy(): void;
-
-    setVolume(volume: number): void;
-
-    setSpeed(speed: number): void;
-
-    setSinkId(deviceId: string): Promise<void>;
 }
 
 // ─── WebAudioController 实现 ───
@@ -71,6 +62,7 @@ export interface IAudioController extends EventEmitter<IAudioControllerEvents> {
 class WebAudioController extends EventEmitter<IAudioControllerEvents> implements IAudioController {
     private audio: HTMLAudioElement;
     private hls: Hls | null = null;
+    private _playerState: PlayerState = PlayerState.None;
     /** 每次释放音源自增，异步返回的旧音源据此丢弃 */
     private _sourceId = 0;
     private _currentBlobUrl: string | null = null; // 追踪 blob URL 防止内存泄漏
@@ -82,16 +74,13 @@ class WebAudioController extends EventEmitter<IAudioControllerEvents> implements
     private _seekWhenReady: number | null = null;
     /** 当前音源已报错，不可复用 */
     private _sourceFailed = false;
-
-    constructor() {
-        super();
-        this.audio = new Audio();
-        this.audio.preload = 'auto';
-        this.audio.controls = false;
-        this.bindEvents();
-    }
-
-    private _playerState: PlayerState = PlayerState.None;
+    // ── 暂停淡出（fork 定制）──
+    /** 用户设定的音量基准，渐弱后恢复 */
+    private _baseVolume: number = 1;
+    /** 渐弱定时器 */
+    private _fadeTimer: ReturnType<typeof setInterval> | null = null;
+    /** 是否正在渐弱中 */
+    private _isFadingOut = false;
 
     get playerState(): PlayerState {
         return this._playerState;
@@ -112,6 +101,14 @@ class WebAudioController extends EventEmitter<IAudioControllerEvents> implements
 
     private get isAttached(): boolean {
         return !!this.audio.src && this.audio.src !== location.href;
+    }
+
+    constructor() {
+        super();
+        this.audio = new Audio();
+        this.audio.preload = 'auto';
+        this.audio.controls = false;
+        this.bindEvents();
     }
 
     setMetadata(musicItem: IMusicItemSlim | IMusic.IMusicItem): void {
@@ -210,6 +207,10 @@ class WebAudioController extends EventEmitter<IAudioControllerEvents> implements
     }
 
     play(): void {
+        // 渐弱进行中再次播放：取消渐弱并恢复音量（fork 定制）
+        if (this._isFadingOut) {
+            this.cancelFade();
+        }
         if (this._sourcePending) {
             this._playWhenReady = true;
         } else if (this.isAttached) {
@@ -220,13 +221,56 @@ class WebAudioController extends EventEmitter<IAudioControllerEvents> implements
     pause(): void {
         if (this._sourcePending) {
             this._playWhenReady = false;
+        } else if (this._isFadingOut) {
+            // 渐弱进行中，忽略重复暂停，等它走完（fork 定制）
+            return;
         } else if (this.isAttached) {
-            this.audio.pause();
+            this.startFadeOutThenPause();
         }
+    }
+
+    /** 渐弱 12 步 × 25ms ≈ 300ms 后暂停并恢复音量基准（fork 定制） */
+    private startFadeOutThenPause(): void {
+        this._isFadingOut = true;
+        this._baseVolume = this.audio.volume;
+
+        const fadeSteps = 12; // 12 步 ≈ 300ms
+        const fadeInterval = 25; // 每步 25ms
+        const startVolume = this.audio.volume;
+        const step = startVolume / fadeSteps;
+        let stepCount = 0;
+
+        this._fadeTimer = setInterval(() => {
+            stepCount++;
+            if (stepCount >= fadeSteps) {
+                this.audio.volume = 0;
+                this.audio.pause();
+                this._isFadingOut = false;
+                if (this._fadeTimer) clearInterval(this._fadeTimer);
+                this._fadeTimer = null;
+                this.audio.volume = this._baseVolume; // 恢复音量（此时会外发一次 volumeChange，值为基准音量）
+            } else {
+                this.audio.volume = Math.max(0, startVolume - step * stepCount);
+            }
+        }, fadeInterval);
+    }
+
+    /** 取消渐弱：停表并恢复音量（fork 定制） */
+    private cancelFade(): void {
+        if (this._fadeTimer) {
+            clearInterval(this._fadeTimer);
+            this._fadeTimer = null;
+        }
+        this._isFadingOut = false;
+        this.audio.volume = this._baseVolume;
     }
 
     seekTo(seconds: number): void {
         if (!isFinite(seconds)) return;
+        // 拖进度条视为想继续听：取消渐弱（fork 定制）
+        if (this._isFadingOut) {
+            this.cancelFade();
+        }
         if (this._sourcePending) {
             this._seekWhenReady = seconds;
         } else if (this.isAttached) {
@@ -235,7 +279,11 @@ class WebAudioController extends EventEmitter<IAudioControllerEvents> implements
     }
 
     setVolume(volume: number): void {
-        this.audio.volume = Math.max(0, Math.min(1, volume));
+        // 渐弱中不覆盖实时音量，只更新基准值（fork 定制）
+        this._baseVolume = Math.max(0, Math.min(1, volume));
+        if (!this._isFadingOut) {
+            this.audio.volume = this._baseVolume;
+        }
     }
 
     setSpeed(speed: number): void {
@@ -248,6 +296,8 @@ class WebAudioController extends EventEmitter<IAudioControllerEvents> implements
     }
 
     reset(): void {
+        // 停掉渐弱并恢复音量，避免定时器跨音源残留（fork 定制）
+        this.cancelFade();
         this.setPlayerState(PlayerState.None);
         this.releaseSource();
         navigator.mediaSession.metadata = null;
@@ -294,6 +344,8 @@ class WebAudioController extends EventEmitter<IAudioControllerEvents> implements
         };
 
         this.audio.onvolumechange = () => {
+            // 渐弱进行中不外发音量，避免把中间值/0 写进 atom 与 localStorage（fork 定制）
+            if (this._isFadingOut) return;
             this.emit('volumeChange', this.audio.volume);
         };
 

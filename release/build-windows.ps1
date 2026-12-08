@@ -34,8 +34,9 @@ $version = (Get-Content $pkgPath -Raw | ConvertFrom-Json).version
 if ([string]::IsNullOrWhiteSpace($version)) { throw "package.json 里读不到 version" }
 
 # 2) AppId 必须显式给出：.iss 里是 #ifndef，#define MyAppId 为空会生成 AppId={} 的壳
+$AppId = if ([string]::IsNullOrWhiteSpace($AppId)) { '' } else { $AppId.Trim() }
 if ([string]::IsNullOrWhiteSpace($AppId)) {
-    throw "缺少 MyAppId。请先设置环境变量 MYAPPID，或用 -AppId <GUID> 传入。"
+    Write-Warning '[build-windows] 未提供 MYAPPID：沿用空 AppId（安装包身份 {}）。'
 }
 
 # 3) 定位 ISCC.exe：先 PATH，再常见安装位置

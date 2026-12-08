@@ -402,7 +402,6 @@
         /* 隐藏原生 number 输入框 spinner */
         appearance: textfield;
         -moz-appearance: textfield;
-
         &::-webkit-outer-spin-button,
         &::-webkit-inner-spin-button {
             -webkit-appearance: none;

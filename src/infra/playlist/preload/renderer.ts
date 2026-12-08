@@ -31,58 +31,37 @@ import {
     DEFAULT_FAVORITE_PLAYLIST_ID,
     MAX_MUSIC_PER_PLAYLIST,
     type IPlaylistEvent,
-} from './common/constant';
+} from '../common/constant';
 
 // ─── Preload Bridge ───
 
 interface IMod {
     getAllPlaylists(): Promise<ILocalPlaylistMeta[]>;
-
     getPlaylistDetail(playlistId: string): Promise<ILocalPlaylistDetail | null>;
-
     createPlaylist(params: ICreatePlaylistParams): Promise<ILocalPlaylistMeta>;
-
     deletePlaylist(playlistId: string): Promise<void>;
-
     updatePlaylist(params: IUpdatePlaylistParams): Promise<void>;
-
     clearPlaylist(playlistId: string): Promise<void>;
-
     addMusic(
         playlistId: string,
         musicItems: IMusic.IMusicItem[],
         options?: IAddMusicOptions,
     ): Promise<IAddMusicResult>;
-
     removeMusic(playlistId: string, musicBases: IMedia.IMediaBase[]): Promise<void>;
-
     removeFromAllPlaylists(musicBases: IMedia.IMediaBase[]): Promise<void>;
-
     updateMusicOrder(playlistId: string, orderedKeys: IMedia.IMediaBase[]): Promise<void>;
-
     getRawMusicItem(platform: string, id: string): Promise<IMusic.IMusicItem | null>;
-
     getRawMusicItems(keys: IMedia.IMediaBase[]): Promise<IMusic.IMusicItem[]>;
-
     getStarredPlaylists(): Promise<IStarredPlaylistItem[]>;
-
     starPlaylist(playlist: IMusic.IPlaylistItem): Promise<void>;
-
     unstarPlaylist(platform: string, id: string): Promise<void>;
-
     setStarredOrder(orderedKeys: IMedia.IMediaBase[]): Promise<void>;
-
     // ─── 播放队列 ───
     playQueueGetAll(): Promise<IMusicItemSlim[]>;
-
     playQueueSet(items: IMusic.IMusicItem[], fromPlaylistId?: string): Promise<void>;
-
     playQueueAdd(items: IMusic.IMusicItem[], afterIndex: number): Promise<void>;
-
     playQueueRemove(musicBases: IMedia.IMediaBase[]): Promise<void>;
-
     playQueueClear(): Promise<void>;
-
     // ─── 事件 ───
     onPlaylistEvent(cb: (event: IPlaylistEvent) => void): () => void;
 }
@@ -331,6 +310,8 @@ class PlaylistRenderer {
             this.events.emit('error', e);
         });
     }
+    /** 排在已入队的写入之后执行（仅供旧版顺序修正 legacyOrderFix 使用） */
+    public runAfterPendingWrites = <T>(task: () => Promise<T>) => this.mutationQueue.enqueue(task);
 
     // ─── 初始化 ───
 

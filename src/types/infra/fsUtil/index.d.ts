@@ -2,8 +2,6 @@
  * fsUtil 暴露给 renderer 的文件系统 API 接口契约
  */
 export interface IFsUtilMod {
-    pathSep: string;
-
     writeFile(
         path: string,
         data: string | Buffer,
@@ -25,4 +23,6 @@ export interface IFsUtilMod {
     getPathForFile(file: File): string;
 
     normalizePath(filePath: string): string;
+
+    pathSep: string;
 }

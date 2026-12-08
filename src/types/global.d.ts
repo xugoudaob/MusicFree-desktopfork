@@ -41,9 +41,7 @@ declare global {
     interface Navigation extends EventTarget {
         readonly canGoBack: boolean;
         readonly canGoForward: boolean;
-
         back(): void;
-
         forward(): void;
     }
 

@@ -17,7 +17,6 @@ export interface IAudioTags {
 export interface IAudioTagWriter {
     /** 当前实现能否写入该文件（按扩展名判断） */
     canWrite(filePath: string): boolean;
-
     /** 写入标签；失败时抛错 */
     write(filePath: string, tags: IAudioTags): Promise<void>;
 }

@@ -8,6 +8,7 @@ import systemUtil from '@infra/systemUtil/renderer';
 import themePack from '@infra/themepack/renderer';
 import LocalThemes from './components/LocalThemes';
 import RemoteThemes from './components/RemoteThemes';
+import CustomAccent from './components/CustomAccent';
 import './index.scss';
 
 /**
@@ -30,6 +31,7 @@ export default function ThemePage() {
         () => [
             { key: 'local', label: t('theme.tab_local') },
             { key: 'remote', label: t('theme.tab_remote') },
+            { key: 'custom', label: t('theme.tab_custom') },
         ],
         [t],
     );
@@ -68,6 +70,7 @@ export default function ThemePage() {
 
     const sectionContent = useMemo(() => {
         if (activeKey === 'local') return <LocalThemes />;
+        if (activeKey === 'custom') return <CustomAccent />;
         return <RemoteThemes />;
     }, [activeKey]);
 

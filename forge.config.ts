@@ -132,7 +132,14 @@ const config: ForgeConfig = {
             ],
         },
     },
-    rebuildConfig: {},
+    // better-sqlite3 自 13.0.0 起改为 N-API（预编译随包发布、跨 ABI 通用），
+    // 但其包内布局不符合 @electron/rebuild 的 prebuildify 识别条件，
+    // rebuild 会误判为普通原生模块并调用 node-gyp 源码编译（离线环境必失败）。
+    // onlyModules 是白名单，空数组 = 不做任何原生重编；
+    // 其余原生模块（sharp / @parcel/watcher / unrs-resolver 等）均为 N-API 预编译，无需重编。
+    rebuildConfig: {
+        onlyModules: [],
+    },
     hooks: {
         packageAfterCopy: async (_forgeConfig, buildPath, _electronVersion, platform) => {
             const nodeModulesDir = path.join(buildPath, 'node_modules');

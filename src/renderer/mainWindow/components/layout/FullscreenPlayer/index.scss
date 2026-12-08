@@ -230,7 +230,6 @@
                 color: var(--color-text-on-brand);
             }
         }
-
         // 顶部/底部渐变遮罩
         mask-image: linear-gradient(
             to bottom,
@@ -263,7 +262,6 @@
         font-weight: var(--font-weight-semibold);
         color: var(--color-text-placeholder);
     }
-
     // ── 歌词行 ──
 
     &__lyric-line {

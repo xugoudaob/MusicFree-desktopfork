@@ -13,11 +13,13 @@ import appConfig from '@infra/appConfig/renderer';
 import pluginManager from '@infra/pluginManager/renderer';
 import systemUtil from '@infra/systemUtil/renderer';
 import { syncKV } from '@renderer/common/kvStore';
+import { applyCustomAccent } from '@renderer/common/customAccent';
 import { showModal } from '@renderer/mainWindow/components/ui/Modal/modalManager';
 import { checkLegacyMigration } from '@renderer/mainWindow/core/legacyMigration';
 import { playLocalFiles } from '@renderer/mainWindow/core/playLocalFiles';
 
 export function runPostBootstrapTasks(): void {
+    applyCustomAccent();
     receiveOpenedFiles();
     autoUpdatePlugins();
     checkAppUpdate();

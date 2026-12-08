@@ -21,7 +21,6 @@ const defaultAtomStore = getDefaultStore();
 
 interface IMod {
     setupLanguage(): Promise<ILanguageContentWithAllLangs | null>;
-
     changeLanguage(lang: string): Promise<ILanguageContent | null>;
 }
 

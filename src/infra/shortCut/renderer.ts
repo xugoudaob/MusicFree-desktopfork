@@ -31,7 +31,6 @@ const SPACE_ACTIVATED_SELECTOR =
 
 interface IMod {
     getGlobalShortCutStatus(): Promise<IGlobalShortCutRegistration[]>;
-
     onGlobalShortCutStatusChanged(
         callback: (registrations: IGlobalShortCutRegistration[]) => void,
     ): () => void;

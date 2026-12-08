@@ -53,10 +53,8 @@ export interface IBackupResult {
 export interface IBackupProvider {
     /** 获取所有可导出歌单的元数据（排除 system 类型） */
     getExportablePlaylists(): Array<{ id: string; title: string }>;
-
     /** 获取指定歌单内全量 raw 数据 */
     getPlaylistMusicRaw(playlistId: string): IMusic.IMusicItem[];
-
     /**
      * 导入歌单数据。
      * @param playlists - 待导入的歌单数组

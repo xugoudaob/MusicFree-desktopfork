@@ -26,36 +26,23 @@ import type { IMusicItemSlim } from '@appTypes/infra/playlist';
 
 interface IMod {
     addTask(params: IAddDownloadParams): Promise<IDownloadTask>;
-
     addTasksBatch(params: {
         musicItems: Array<IMusic.IMusicItem | IMusicItemSlim>;
         quality?: IMusic.IQualityKey;
     }): Promise<IDownloadTask[]>;
-
     pauseTask(taskId: string): Promise<void>;
-
     resumeTask(taskId: string): Promise<void>;
-
     removeTask(taskId: string): Promise<void>;
-
     removeDownload(platform: string, musicId: string, deleteFile?: boolean): Promise<void>;
-
     retryTask(taskId: string): Promise<void>;
-
     pauseAll(): Promise<void>;
-
     resumeAll(): Promise<void>;
-
     getTasks(page: number, pageSize: number): Promise<{ data: IDownloadTask[]; total: number }>;
-
     getAllTasks(): Promise<IDownloadTask[]>;
-
     getAllDownloaded(): Promise<
         Array<{ platform: string; musicId: string; path: string; quality: IMusic.IQualityKey }>
     >;
-
     onProgress(cb: (data: { tasks: IDownloadProgress[] }) => void): () => void;
-
     onTaskEvent(cb: (event: IDownloadTaskEvent) => void): () => void;
 }
 

@@ -26,6 +26,7 @@ class PlayQueue {
     // ─── Shuffle 状态（虚拟导航，纯内存，不持久化） ───
     private shuffleKeys: string[] = [];
     private shufflePosition = -1;
+    private _isShuffleActive = false;
     private keyToIndex = new Map<string, number>();
 
     constructor() {
@@ -35,13 +36,7 @@ class PlayQueue {
         });
     }
 
-    private _isShuffleActive = false;
-
     // ─── 读取 ───
-
-    get isShuffleActive(): boolean {
-        return this._isShuffleActive;
-    }
 
     get queue(): IMusicItemSlim[] {
         return this.slimList;
@@ -57,6 +52,10 @@ class PlayQueue {
 
     getCurrentMusic(): IMusicItemSlim | null {
         return this.currentIndex >= 0 ? (this.slimList[this.currentIndex] ?? null) : null;
+    }
+
+    get isShuffleActive(): boolean {
+        return this._isShuffleActive;
     }
 
     // ─── 初始化（启动恢复） ───

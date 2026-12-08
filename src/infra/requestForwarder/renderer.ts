@@ -11,7 +11,6 @@ import { CONTEXT_BRIDGE_KEY, TOKEN_PARAM } from './common/constant';
 
 interface IMod {
     getInfo(): Promise<IRequestForwarderInfo | null>;
-
     onInfoChanged(callback: (info: IRequestForwarderInfo | null) => void): () => void;
 }
 
