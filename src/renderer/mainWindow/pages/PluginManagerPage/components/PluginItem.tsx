@@ -6,6 +6,8 @@ import {
     HelpCircle,
     ArrowUpCircle,
     ArrowRightLeft,
+    MessageCircle,
+    FileText,
     Sparkles,
     ListPlus,
     SlidersHorizontal,
@@ -38,6 +40,10 @@ export interface PluginItemProps {
     plugin: IPlugin.IPluginDelegate;
     enabled: boolean;
     sourceRedirectPlatform?: string | null;
+    /** 评论重定向目标平台（fork 定制，只读） */
+    commentRedirectPlatform?: string | null;
+    /** 歌词重定向目标平台（fork 定制，只读） */
+    lyricRedirectPlatform?: string | null;
     onToggleEnabled: (hash: string, enabled: boolean) => void;
 }
 
@@ -48,7 +54,14 @@ export interface PluginItemProps {
  * 仅处理拖拽定位逻辑；内容委托给 memo 化的子组件，
  * 从而避免拖拽期间 DndContext 频繁更新引发所有卡片的重渲染。
  */
-function PluginItem({ plugin, enabled, sourceRedirectPlatform, onToggleEnabled }: PluginItemProps) {
+function PluginItem({
+    plugin,
+    enabled,
+    sourceRedirectPlatform,
+    commentRedirectPlatform,
+    lyricRedirectPlatform,
+    onToggleEnabled,
+}: PluginItemProps) {
     const { t } = useTranslation();
 
     const {
@@ -104,6 +117,8 @@ function PluginItem({ plugin, enabled, sourceRedirectPlatform, onToggleEnabled }
                     plugin={plugin}
                     enabled={enabled}
                     sourceRedirectPlatform={sourceRedirectPlatform}
+                    commentRedirectPlatform={commentRedirectPlatform}
+                    lyricRedirectPlatform={lyricRedirectPlatform}
                     onToggleEnabled={onToggleEnabled}
                 />
             </div>
@@ -120,6 +135,8 @@ const PluginItemInfo = memo(function PluginItemInfo({
     plugin,
     enabled,
     sourceRedirectPlatform,
+    commentRedirectPlatform,
+    lyricRedirectPlatform,
     onToggleEnabled,
 }: PluginItemProps) {
     const { t } = useTranslation();
@@ -163,6 +180,20 @@ const PluginItemInfo = memo(function PluginItemInfo({
                         <Badge variant="tint">
                             {t('plugin.source_redirect_to', {
                                 target: sourceRedirectPlatform,
+                            })}
+                        </Badge>
+                    )}
+                    {commentRedirectPlatform && (
+                        <Badge variant="tint">
+                            {t('plugin.comment_redirect_to', {
+                                target: commentRedirectPlatform,
+                            })}
+                        </Badge>
+                    )}
+                    {lyricRedirectPlatform && (
+                        <Badge variant="tint">
+                            {t('plugin.lyric_redirect_to', {
+                                target: lyricRedirectPlatform,
                             })}
                         </Badge>
                     )}
@@ -270,6 +301,14 @@ const PluginItemActions = memo(function PluginItemActions({
         showModal('PluginSourceRedirectModal', { plugin });
     }, [plugin]);
 
+    const handleCommentRedirect = useCallback(() => {
+        showModal('PluginSourceRedirectModal', { plugin, kind: 'comment' });
+    }, [plugin]);
+
+    const handleLyricRedirect = useCallback(() => {
+        showModal('PluginSourceRedirectModal', { plugin, kind: 'lyric' });
+    }, [plugin]);
+
     return (
         <div className="p-plugin-manager__item-actions">
             {plugin.supportedMethod.includes('getMediaSource') && (
@@ -282,6 +321,22 @@ const PluginItemActions = memo(function PluginItemActions({
                     {t('plugin.source_redirect')}
                 </Button>
             )}
+            <Button
+                variant="secondary"
+                size="sm"
+                icon={<MessageCircle size={14} />}
+                onClick={handleCommentRedirect}
+            >
+                {t('plugin.comment_redirect')}
+            </Button>
+            <Button
+                variant="secondary"
+                size="sm"
+                icon={<FileText size={14} />}
+                onClick={handleLyricRedirect}
+            >
+                {t('plugin.lyric_redirect')}
+            </Button>
             {hasUpdateSource && (
                 <Button
                     variant="secondary"
@@ -342,5 +397,7 @@ export default memo(
         prev.plugin === next.plugin &&
         prev.enabled === next.enabled &&
         prev.sourceRedirectPlatform === next.sourceRedirectPlatform &&
+        prev.commentRedirectPlatform === next.commentRedirectPlatform &&
+        prev.lyricRedirectPlatform === next.lyricRedirectPlatform &&
         prev.onToggleEnabled === next.onToggleEnabled,
 );

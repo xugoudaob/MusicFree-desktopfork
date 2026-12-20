@@ -19,7 +19,9 @@
     powershell -ExecutionPolicy Bypass -File release\build-windows.ps1 -AppId 8b1c...-...
 #>
 param(
-    [string]$AppId = $env:MYAPPID
+    [string]$AppId = $env:MYAPPID,
+    # 强制使用老式向导界面（/DLegacyWizard）；默认 Win10/11 用新自绘界面，Win8.1 及以下运行时自动退回老界面
+    [switch]$LegacyWizard
 )
 
 $ErrorActionPreference = 'Stop'

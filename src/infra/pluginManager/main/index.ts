@@ -88,6 +88,9 @@ class PluginManager {
     /** 插件 meta（排序、用户变量） */
     private pluginMeta: IPluginMetaAll = {};
 
+    /** 评论 / 歌词重定向：源歌曲 → 目标平台歌曲的映射缓存（fork 定制） */
+    private redirectItemCache = new Map<string, IMusic.IMusicItem | null>();
+
     /** 插件目录路径 */
     private pluginBasePath = '';
 
@@ -166,10 +169,10 @@ class PluginManager {
     ): Promise<import('@appTypes/infra/pluginManager').IGetMediaSourceResult | null> {
         await this.pluginsReadyPromise;
         const plugin = this.findPluginByPlatform(musicItem.platform);
-        if (!plugin) return null;
-        const resolvedHash = this.resolveSourceRedirectHash(plugin.hash);
+        // 找不到插件时 hash 为空，adapter 直接按下载规则用条目自带的音源
+        const hash = plugin ? this.resolveSourceRedirectHash(plugin.hash) : '';
         return getMediaSourceAdapter(
-            { musicItem, quality, qualityOrder, qualityFallbackOrder, hash: resolvedHash },
+            { musicItem, quality, qualityOrder, qualityFallbackOrder, hash, downloadable: true },
             (p) => this.callPluginMethod(p),
         );
     }
@@ -361,6 +364,62 @@ class PluginManager {
      * 4. afterCall 标准化返回值
      */
     private async callPluginMethod(params: ICallPluginMethodParams): Promise<any> {
+        const redirected = await this.resolveReadonlyRedirect(params);
+        if (redirected) return this.callPluginMethodDirect(redirected);
+        return this.callPluginMethodDirect(params);
+    }
+
+    /**
+     * 解析评论 / 歌词重定向（fork 定制，只读）：命中时返回改到目标插件（及映射后的歌曲）的调用参数。
+     * - 与音源重定向相互独立，各看 meta 里的 commentRedirectPlatform / lyricRedirectPlatform
+     * - 目标插件必须实现了对应方法且未被禁用
+     * - 同平台直接复用歌曲条目；跨平台用目标插件的 search 找同首歌，找不到则返回 null（退回原插件）
+     * - 只做一层重定向（重定向后的调用走 callPluginMethodDirect，不再递归）
+     */
+    private async resolveReadonlyRedirect(
+        params: ICallPluginMethodParams,
+    ): Promise<ICallPluginMethodParams | null> {
+        const method = toInternalMethodName(params.method) as string;
+        if (method !== 'getMusicComments' && method !== 'getLyric') return null;
+
+        const source = params.hash
+            ? this.plugins.get(params.hash)
+            : params.platform
+              ? this.findPluginByPlatform(params.platform)
+              : undefined;
+        if (!source) return null;
+
+        const meta = this.pluginMeta[source.hash];
+        const redirectPlatform =
+            method === 'getMusicComments'
+                ? meta?.commentRedirectPlatform
+                : meta?.lyricRedirectPlatform;
+        if (!redirectPlatform) return null;
+
+        const target = this.findPluginByPlatform(redirectPlatform);
+        if (!target || target.hash === source.hash) return null;
+        if (this.pluginMeta[target.hash]?.enabled === false) return null;
+        if (typeof (target.instance as any)[method] !== 'function') return null;
+
+        const args = params.args ?? [];
+        const musicItem = args[0] as IMusic.IMusicItem | undefined;
+        if (!musicItem) return null;
+
+        let targetItem: IMusic.IMusicItem | null = musicItem;
+        if (target.instance.platform !== musicItem.platform) {
+            targetItem = await this.findRedirectedMusicItem(source, target, musicItem);
+        }
+        // 映射不到就不乱指，退回原插件自己的结果
+        if (!targetItem) return null;
+
+        return {
+            ...params,
+            hash: target.hash,
+            args: [targetItem, ...args.slice(1)] as any,
+        };
+    }
+
+    private async callPluginMethodDirect(params: ICallPluginMethodParams): Promise<any> {
         const { hash, platform, args } = params;
         // 按旧方法名调用时换成对应的新名
         const method = toInternalMethodName(params.method) as ICallPluginMethodParams['method'];
@@ -411,7 +470,7 @@ class PluginManager {
 
         // afterCall：标准化输出
         if (normalizer?.afterCall) {
-            result = normalizer.afterCall(result, pluginPlatform, args);
+            result = normalizer.afterCall(result, pluginPlatform, args, instance);
         }
 
         return result;
@@ -646,6 +705,90 @@ class PluginManager {
         if (target.hash === sourceHash) return sourceHash;
 
         return target.hash;
+    }
+
+    // ─── 评论 / 歌词重定向：跨平台歌曲映射（fork 定制）───
+
+    /** 跨平台把歌曲映射到目标平台：缓存 + 目标插件 search 打分挑最像的 */
+    private async findRedirectedMusicItem(
+        source: ILoadedPlugin,
+        target: ILoadedPlugin,
+        musicItem: IMusic.IMusicItem,
+    ): Promise<IMusic.IMusicItem | null> {
+        const cacheKey = `${source.hash}\u0000${target.hash}\u0000${musicItem.platform}\u0000${musicItem.id}`;
+        if (this.redirectItemCache.has(cacheKey)) {
+            return this.redirectItemCache.get(cacheKey) ?? null;
+        }
+
+        let result: IMusic.IMusicItem | null = null;
+        try {
+            const keyword = [musicItem.title, musicItem.artist].filter(Boolean).join(' ').trim();
+            if (keyword) {
+                const searchResult = await this.callPluginMethod({
+                    hash: target.hash,
+                    method: 'search',
+                    args: [keyword, 1, 'music'],
+                });
+                result = this.pickBestMusicItem(musicItem, searchResult?.data ?? []);
+            }
+        } catch {
+            result = null;
+        }
+
+        if (this.redirectItemCache.size > 256) this.redirectItemCache.clear();
+        this.redirectItemCache.set(cacheKey, result);
+        return result;
+    }
+
+    /** 从目标平台搜索结果里挑最像的：标题必须吻合，歌手要重合，时长接近加分 */
+    private pickBestMusicItem(
+        sourceItem: IMusic.IMusicItem,
+        candidates: IMusic.IMusicItem[],
+    ): IMusic.IMusicItem | null {
+        const norm = (s?: string) => (s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+        const splitArtists = (s?: string) =>
+            (s ?? '')
+                .toLowerCase()
+                .split(/[/、,&;；\s]+/)
+                .filter(Boolean);
+
+        const titleA = norm(sourceItem.title);
+        if (!titleA) return null;
+        const artistsA = splitArtists(sourceItem.artist);
+
+        let best: IMusic.IMusicItem | null = null;
+        let bestScore = 0;
+        for (const candidate of candidates) {
+            const titleB = norm(candidate.title);
+            if (!titleB) continue;
+            // 标题必须吻合（相同或互相包含）
+            if (!(titleA === titleB || titleA.includes(titleB) || titleB.includes(titleA)))
+                continue;
+
+            let score = titleA === titleB ? 2 : 1;
+            const artistsB = splitArtists(candidate.artist);
+            if (artistsA.length && artistsB.length) {
+                const overlap = artistsA.some((a) =>
+                    artistsB.some((b) => a === b || a.includes(b) || b.includes(a)),
+                );
+                // 歌手完全对不上，宁可不指
+                if (!overlap) continue;
+                score += 2;
+            }
+            if (
+                sourceItem.duration &&
+                candidate.duration &&
+                Math.abs(sourceItem.duration - candidate.duration) <= 3
+            ) {
+                score += 1;
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = candidate;
+            }
+        }
+        // 至少标题完全相同或歌手重合才算数
+        return bestScore >= 2 ? best : null;
     }
 
     /**

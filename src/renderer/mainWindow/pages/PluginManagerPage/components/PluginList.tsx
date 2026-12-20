@@ -101,6 +101,10 @@ export default function PluginList() {
                             sourceRedirectPlatform={
                                 meta[plugin.hash]?.sourceRedirectPlatform ?? null
                             }
+                            commentRedirectPlatform={
+                                meta[plugin.hash]?.commentRedirectPlatform ?? null
+                            }
+                            lyricRedirectPlatform={meta[plugin.hash]?.lyricRedirectPlatform ?? null}
                             onToggleEnabled={handleToggleEnabled}
                         />
                     ))}
